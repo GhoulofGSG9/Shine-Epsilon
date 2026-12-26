@@ -18,6 +18,8 @@ Plugin.DefaultConfig =
     BanTime = 60,
     MaxDaysSinceLastSteamBan = 180,
     MinAccountAgeInDays = 0,
+    CheckLimitedAccounts = false,
+    CheckMissingProfiles = false,
 }
 Plugin.CheckConfig = true
 Plugin.CheckConfigTypes = true
@@ -31,6 +33,26 @@ function Plugin:Initialise()
 
     if self.Config.CheckENSLGatherBans or self.Config.CheckENSLMutes or self.Config.CheckENSLBans then
 	    InfoHub:Request( "VAC+", "ENSL")
+    end
+
+    Shine.RegisterExternalAPI( "SteamCommunity", {
+        URL = "https://steamcommunity.com/",
+        Params = {},
+        EndPoints = {
+            FullAccount = {
+                Protocol = "GET",
+                URL = "profiles/",
+                Params = {},
+                GetCacheKey = function( Params ) return tostring( Params.steamid ) end
+            }
+        }
+    } )
+
+    if self.Config.CheckLimitedAccounts then
+        local Clients = Shine.GetAllClients()
+        for i = 1, #Clients do
+            self:ClientConnect( Clients[ i ] )
+        end
     end
 
     return true
@@ -147,6 +169,57 @@ function Plugin:CheckConnectionAllowed( ID )
         self:Print( "Rejected %s as their Steam account is about %d days old.", true, ID, Age )
         return false, string.format( "Your Steam account has to be at least %d days old to play on this server.", MinAge )
     end
+end
+
+-- Returns "full", "limited", "missing" for accounts that never set up a community profile, as Steam
+-- does not say if those are limited, or nil if this is not a profile page.
+function Plugin:GetAccountType( Profile )
+    if type( Profile ) ~= "string" then return nil end
+
+    -- Players choose the text inside CDATA sections, so it must not count as the flag.
+    local Page = string.gsub( Profile, "<!%[CDATA%[.-%]%]>", "" )
+    local Flag = Page:match( "<isLimitedAccount>([01])</isLimitedAccount>" )
+    if Flag then return Flag == "1" and "limited" or "full" end
+
+    return Page:find( "<steamID64>%d+</steamID64>.*<privacyMessage>" ) and "missing" or nil
+end
+
+function Plugin:ClientConnect( Client )
+    if not self.Config.CheckLimitedAccounts or not Shine:IsValidClient( Client ) then return end
+
+    local ID = Client:GetUserId()
+    if not ID or ID <= 0 or Shine:HasAccess( Client, "sh_ignorevacbans" ) then return end
+
+    local ExternalAPIHandler = Shine.ExternalAPIHandler
+    local CacheParams = { steamid = ID }
+    if ExternalAPIHandler:GetCachedValue( "SteamCommunity", "FullAccount", CacheParams ) then return end
+
+    local function OnFailure()
+        self:Print( "Could not check if the Steam account of %s is limited, so they may play.", true, ID )
+    end
+
+    -- The Steam Web API does not report limited accounts, only the profile page does.
+    Shine.HTTPRequestWithRetry( string.format( "https://steamcommunity.com/profiles/%s?xml=1", Shine.NS2IDTo64( ID ) ), "GET", {
+        OnSuccess = function( Profile )
+            if not self.Enabled then return end
+
+            local AccountType = self:GetAccountType( Profile )
+            if not AccountType then
+                OnFailure()
+            elseif AccountType == "full" then
+                -- Only full accounts are cached: a limited one can become a full one at any time.
+                ExternalAPIHandler:AddToCache( "SteamCommunity", "FullAccount", CacheParams, true )
+            elseif AccountType == "missing" and not self.Config.CheckMissingProfiles then
+                self:Print( "%s has no Steam Community profile, so their account may be limited.", true, ID )
+            elseif Shine:IsValidClient( Client ) and not Shine:HasAccess( Client, "sh_ignorevacbans" ) then
+                self:Print( "Kicked %s, Steam account type: %s.", true, ID, AccountType )
+                Shared.ConsoleCommand( string.format( "sh_kick %s %s", ID, AccountType == "limited" and
+                    "Limited Steam accounts can not play on this server." or
+                    "Set up your Steam Community profile to play on this server." ) )
+            end
+        end,
+        OnFailure = OnFailure
+    }, 2 )
 end
 
 function Plugin:GetSteamBanType( Bans )
