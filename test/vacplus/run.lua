@@ -66,7 +66,8 @@ local function Reset()
 end
 
 local Plugin = assert( loadfile( "lua/shine/extensions/vacplus.lua" ) )()
-assert( Plugin.DefaultConfig.CheckLimitedAccounts == false, "has to be off by default" )
+assert( Plugin.DefaultConfig.CheckLimitedAccounts == true, "has to be on by default" )
+assert( Plugin.DefaultConfig.CheckMissingProfiles == false, "has to be off by default" )
 
 NewPlugin( false ):ClientConnect( NewClient( 1 ) )
 assert( #Requests == 0, "off must not ask Steam" )
