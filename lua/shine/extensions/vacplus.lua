@@ -18,7 +18,7 @@ Plugin.DefaultConfig =
     BanTime = 60,
     MaxDaysSinceLastSteamBan = 180,
     MinAccountAgeInDays = 0,
-    CheckLimitedAccounts = false,
+    CheckLimitedAccounts = true,
     CheckMissingProfiles = false,
 }
 Plugin.CheckConfig = true
