@@ -193,16 +193,17 @@ function Plugin:CheckValues( Playerdata, SteamId )
 	--check if Player fits to the PlayTime
 	if Config.CheckPlayTime.Enable then
 		local Playtime = Playerdata.playTime
+		local SteamTime
 
 		if Config.CheckPlayTime.UseSteamPlayTime then
-			local SteamTime = InfoHub:GetSteamData( SteamId ).PlayTime
+			SteamTime = InfoHub:GetSteamData( SteamId ).PlayTime
 			if SteamTime and SteamTime > Playtime then
 				Playtime = SteamTime
 			end
 		end
 
-
-		if Playtime < Config.CheckPlayTime.Min * 3600 or
+		-- Without an answer from Steam the player may well have enough playtime.
+		if Playtime < Config.CheckPlayTime.Min * 3600 and SteamTime ~= -1 or
 				(Config.CheckPlayTime.Max > 0 and Playtime > Config.CheckPlayTime.Max * 3600) then
 			self.Passed[SteamId] = false
 			return false
