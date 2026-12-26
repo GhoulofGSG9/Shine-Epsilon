@@ -14,7 +14,34 @@ local Auto = Units.Auto
 local Date = os.date
 local Min = math.min
 local StringFormat = string.format
+local StringGMatch = string.gmatch
+local StringUTF8Length = string.UTF8Length
+local StringUTF8Sub = string.UTF8Sub
 local TableConcat = table.concat
+
+local MAX_TOOLTIP_LINE_LENGTH = 70
+
+-- Shine's tooltips do not wrap long lines, they run off the screen.
+function Plugin:WrapTooltip( Text )
+    local Lines = {}
+    local Line = ""
+    for Word in StringGMatch( Text, "%S+" ) do
+        if Line ~= "" and StringUTF8Length( Line ) + 1 + StringUTF8Length( Word ) > MAX_TOOLTIP_LINE_LENGTH then
+            Lines[ #Lines + 1 ] = Line
+            Line = ""
+        end
+
+        Line = Line == "" and Word or Line.." "..Word
+
+        while StringUTF8Length( Line ) > MAX_TOOLTIP_LINE_LENGTH do
+            Lines[ #Lines + 1 ] = StringUTF8Sub( Line, 1, MAX_TOOLTIP_LINE_LENGTH )
+            Line = StringUTF8Sub( Line, MAX_TOOLTIP_LINE_LENGTH + 1 )
+        end
+    end
+    Lines[ #Lines + 1 ] = Line
+
+    return TableConcat( Lines, "\n" )
+end
 
 function Plugin:Initialise()
     self:SetupAdminMenu()
@@ -149,7 +176,7 @@ function Plugin:OpenReportWindow( SteamID, Name )
         local Reason = self.Reasons[ i ]
         Options[ i ] = {
             Text = self:GetPhrase( "REASON_"..Reason ),
-            Tooltip = self:GetPhrase( "REASON_"..Reason.."_TIP" ),
+            Tooltip = self:WrapTooltip( self:GetPhrase( "REASON_"..Reason.."_TIP" ) ),
             Value = Reason,
             DoClick = OnReasonSelected
         }
@@ -411,7 +438,7 @@ function Plugin:BuildTooltip( Data )
     } )
 
     if Data.Details ~= "" then
-        Lines[ #Lines + 1 ] = self:GetInterpolatedPhrase( "DETAILS_TIP", { Details = Data.Details } )
+        Lines[ #Lines + 1 ] = self:WrapTooltip( self:GetInterpolatedPhrase( "DETAILS_TIP", { Details = Data.Details } ) )
     end
 
     return TableConcat( Lines, "\n" )
