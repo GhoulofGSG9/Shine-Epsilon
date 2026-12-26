@@ -579,6 +579,105 @@ Test( "grace period: disabled by config", function()
 end )
 
 -- --------------------------------------------------------------------------------------------------
+Test( "grace period: a reclaimed idler can still be kicked for being AFK", function()
+    local AFKKick = { IsClientPartiallyImmune = function() return false end }
+    local World = Mocks.NewWorld{ MaxPlayers = 4, Plugins = { afkkick = AFKKick },
+        Config = { ReadyRoomGracePeriod = { Enabled = true, Time = 10, EnqueueOnExpiry = true } } }
+    CurrentWorld = World
+
+    local Players = FillTeams( World, 4 )
+    local First = World:AddSpectator{ Name = "First" }
+    local Second = World:AddSpectator{ Name = "Second" }
+    World:PressF4( First )
+    World:PressF4( Second )
+    World:PressF4( Players[ 1 ] )
+    World:Tick( 11 )
+
+    AssertList( { Second.SteamID, Players[ 1 ].SteamID }, World:QueueIDs(), "the idler must be queued" )
+    AssertFalse( AFKKick:IsClientPartiallyImmune( Players[ 1 ] ), "a reclaimed idler must not be immune" )
+    AssertTrue( AFKKick:IsClientPartiallyImmune( Second ), "a player who queued on their own must be" )
+
+    World:PressF4( Players[ 1 ] )
+    AssertTrue( AFKKick:IsClientPartiallyImmune( Players[ 1 ] ), "queueing on their own must bring it back" )
+end )
+
+-- Makes every forced move of the given client error, like a broken hook of another mod would.
+local function BreakMovesOf( World, Client )
+    local JoinTeam = World.Gamerules.JoinTeam
+    World.Gamerules.JoinTeam = function( Gamerules, Player, ... )
+        if Player == Client:GetControllingPlayer() then error( "broken mod" ) end
+        return JoinTeam( Gamerules, Player, ... )
+    end
+end
+
+local function RunQueueTimer( World, Times )
+    for _ = 1, Times do
+        World.Time = World.Time + 1
+        World.Plugin.Timers.RRQueueTick.Func()
+    end
+end
+
+local function CountLogs( World, Pattern )
+    local Count = 0
+    for i = 1, #World.Plugin.Logs do
+        if World.Plugin.Logs[ i ]:find( Pattern ) then Count = Count + 1 end
+    end
+    return Count
+end
+
+Test( "errors: a player whose move errors does not hold up the queue", function()
+    local World = Mocks.NewWorld{ MaxPlayers = 4 }
+    CurrentWorld = World
+
+    local Players = FillTeams( World, 4 )
+    local Broken = World:AddSpectator{ Name = "Broken" }
+    local Next = World:AddSpectator{ Name = "Next" }
+    World:PressF4( Broken )
+    World:PressF4( Next )
+    BreakMovesOf( World, Broken )
+
+    World:Disconnect( Players[ 1 ] )
+    RunQueueTimer( World, 3 )
+
+    AssertFalse( Next:GetIsSpectator(), "the next player must get the free slot" )
+    AssertTrue( Broken:GetIsSpectator(), "the broken player must stay a spectator" )
+    AssertList( { Broken.SteamID }, World:QueueIDs(), "the broken player must keep their place" )
+
+    World:Disconnect( Players[ 2 ] )
+    RunQueueTimer( World, 3 )
+    AssertEquals( 1, CountLogs( World, "broken mod" ), "the error must be logged once, not on every retry" )
+end )
+
+Test( "errors: an idler whose move errors does not hold up other idlers", function()
+    local World = Mocks.NewWorld{ MaxPlayers = 4,
+        Config = { ReadyRoomGracePeriod = { Enabled = true, Time = 10, EnqueueOnExpiry = true } } }
+    CurrentWorld = World
+
+    local Players = FillTeams( World, 4 )
+    World:PressF4( World:AddSpectator{ Name = "First" } )
+    World:PressF4( World:AddSpectator{ Name = "Second" } )
+    World:PressF4( Players[ 1 ] )
+    World:PressF4( Players[ 2 ] )
+    BreakMovesOf( World, Players[ 1 ] )
+    RunQueueTimer( World, 13 )
+
+    AssertFalse( Players[ 1 ]:GetIsSpectator(), "the broken idler stays where they are" )
+    AssertTrue( Players[ 2 ]:GetIsSpectator(), "the other idler must still be reclaimed" )
+end )
+
+Test( "errors: an error in the queue tick does not stop later ticks", function()
+    local World = Mocks.NewWorld{ MaxPlayers = 4 }
+    CurrentWorld = World
+
+    local OnTick, Ticks = World.Plugin.OnTick, 0
+    World.Plugin.OnTick = function() Ticks = Ticks + 1; error( "broken tick" ) end
+    AssertTrue( ( pcall( World.Plugin.Timers.RRQueueTick.Func ) ),
+        "Shine destroys a timer whose function errors, so the error must not get out" )
+    AssertEquals( 1, Ticks, "the tick must have run" )
+    World.Plugin.OnTick = OnTick
+    World.CallbackErrors = {}
+end )
+
 Test( "grace period: two idlers expiring in the same tick are reclaimed one tick apart", function()
     local World = Mocks.NewWorld{ MaxPlayers = 4,
         Config = { ReadyRoomGracePeriod = { Enabled = true, Time = 10, EnqueueOnExpiry = true } } }
