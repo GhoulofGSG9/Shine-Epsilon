@@ -23,7 +23,7 @@ All Settings are stored in the config/shine/plugins folder beside all other shin
 Details about each plug-in included in this package can be found at the given project's wiki page (see below).
 
 ### Steam API key
-VACPlus, NoRookies, HiveTeamRestriction and EpsilonBadges need your own Steam API key to look up the Steam bans, playtime and badges of players. Without a key these checks are skipped.
+VACPlus, NoRookies, HiveTeamRestriction and EpsilonBadges need your own Steam API key to look up the Steam bans, playtime and badges of players. Without a key these checks are skipped. If you do not want to use a key, set `UseSteamTime` (NoRookies) or `UseSteamPlayTime` (HiveTeamRestriction) to `false`, so that the playtime counted by the game is checked instead.
 1. Get a key at https://steamcommunity.com/dev/apikey
 2. Set it in Shine's BaseConfig.json: `"APIKeys": { "Steam": "<your key>" }`
 3. Change the map or restart your server

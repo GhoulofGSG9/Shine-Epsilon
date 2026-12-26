@@ -131,6 +131,7 @@ end
 RegisterExternalAPIEndpoints()
 
 local WarnedMissingKey
+local WarnedBadAnswer
 
 local function HasSteamKey()
 	ExternalAPIHandler = Shine.ExternalAPIHandler
@@ -153,7 +154,15 @@ local function PerformExternalRequest( APIName, EndPointName, Params, OnSuccess,
 	end
 
 	ExternalAPIHandler:PerformRequest( APIName, EndPointName, Params, {
-		OnSuccess = OnSuccess,
+		OnSuccess = function( Result, ... )
+			if Result == nil and APIName == "Steam" and not WarnedBadAnswer then
+				WarnedBadAnswer = true
+				Shine:Print( "Steam did not answer a player lookup properly. If this happens on every map,"
+					.." check the Steam API key in Shine's BaseConfig.json." )
+			end
+
+			OnSuccess( Result, ... )
+		end,
 		OnFailure = OnFailure
 	}, 2 )
 end
