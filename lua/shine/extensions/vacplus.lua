@@ -19,6 +19,7 @@ Plugin.DefaultConfig =
     MaxDaysSinceLastSteamBan = 180,
     MinAccountAgeInDays = 0,
     CheckLimitedAccounts = false,
+    CheckMissingProfiles = false,
 }
 Plugin.CheckConfig = true
 Plugin.CheckConfigTypes = true
@@ -34,20 +35,20 @@ function Plugin:Initialise()
 	    InfoHub:Request( "VAC+", "ENSL")
     end
 
-    if self.Config.CheckLimitedAccounts then
-        Shine.RegisterExternalAPI( "SteamCommunity", {
-            URL = "https://steamcommunity.com/",
-            Params = {},
-            EndPoints = {
-                FullAccount = {
-                    Protocol = "GET",
-                    URL = "profiles/",
-                    Params = {},
-                    GetCacheKey = function( Params ) return tostring( Params.steamid ) end
-                }
+    Shine.RegisterExternalAPI( "SteamCommunity", {
+        URL = "https://steamcommunity.com/",
+        Params = {},
+        EndPoints = {
+            FullAccount = {
+                Protocol = "GET",
+                URL = "profiles/",
+                Params = {},
+                GetCacheKey = function( Params ) return tostring( Params.steamid ) end
             }
-        } )
+        }
+    } )
 
+    if self.Config.CheckLimitedAccounts then
         local Clients = Shine.GetAllClients()
         for i = 1, #Clients do
             self:ClientConnect( Clients[ i ] )
@@ -170,13 +171,17 @@ function Plugin:CheckConnectionAllowed( ID )
     end
 end
 
--- Returns nil if the profile page does not say, e.g. because Steam answered with an error page.
-function Plugin:GetIsLimitedAccount( Profile )
+-- Returns "full", "limited", "missing" for accounts that never set up a community profile, as Steam
+-- does not say if those are limited, or nil if this is not a profile page.
+function Plugin:GetAccountType( Profile )
     if type( Profile ) ~= "string" then return nil end
 
     -- Players choose the text inside CDATA sections, so it must not count as the flag.
-    local Flag = string.gsub( Profile, "<!%[CDATA%[.-%]%]>", "" ):match( "<isLimitedAccount>([01])</isLimitedAccount>" )
-    return Flag and Flag == "1"
+    local Page = string.gsub( Profile, "<!%[CDATA%[.-%]%]>", "" )
+    local Flag = Page:match( "<isLimitedAccount>([01])</isLimitedAccount>" )
+    if Flag then return Flag == "1" and "limited" or "full" end
+
+    return Page:find( "<steamID64>%d+</steamID64>.*<privacyMessage>" ) and "missing" or nil
 end
 
 function Plugin:ClientConnect( Client )
@@ -198,15 +203,19 @@ function Plugin:ClientConnect( Client )
         OnSuccess = function( Profile )
             if not self.Enabled then return end
 
-            local IsLimited = self:GetIsLimitedAccount( Profile )
-            if IsLimited == nil then
+            local AccountType = self:GetAccountType( Profile )
+            if not AccountType then
                 OnFailure()
-            elseif not IsLimited then
+            elseif AccountType == "full" then
                 -- Only full accounts are cached: a limited one can become a full one at any time.
                 ExternalAPIHandler:AddToCache( "SteamCommunity", "FullAccount", CacheParams, true )
-            elseif Shine:IsValidClient( Client ) then
-                self:Print( "Kicked %s as their Steam account is limited.", true, ID )
-                Shared.ConsoleCommand( string.format( "sh_kick %s Limited Steam accounts can not play on this server.", ID ) )
+            elseif AccountType == "missing" and not self.Config.CheckMissingProfiles then
+                self:Print( "%s has no Steam Community profile, so their account may be limited.", true, ID )
+            elseif Shine:IsValidClient( Client ) and not Shine:HasAccess( Client, "sh_ignorevacbans" ) then
+                self:Print( "Kicked %s, Steam account type: %s.", true, ID, AccountType )
+                Shared.ConsoleCommand( string.format( "sh_kick %s %s", ID, AccountType == "limited" and
+                    "Limited Steam accounts can not play on this server." or
+                    "Set up your Steam Community profile to play on this server." ) )
             end
         end,
         OnFailure = OnFailure

@@ -102,6 +102,31 @@ assert( #Requests == 1, "no answer must not be cached" )
 Requests[ 1 ].Callbacks.OnFailure()
 assert( #Commands == 0, "a timeout has to let the player in" )
 
+-- As Steam answers for an account that never set up its profile.
+local MissingProfile = "<?xml version=\"1.0\"?><profile>\r\n\t<steamID64>76561198649613877</steamID64>\r\n\t<steamID><![CDATA[]]></steamID>"
+    .."\r\n\t<privacyMessage>This user has not yet set up their Steam Community profile.<br /></privacyMessage>\r\n</profile>"
+for _, Kicks in ipairs{ 0, 1 } do
+    Reset()
+    Plugin.Config.CheckMissingProfiles = Kicks == 1
+    Plugin:ClientConnect( NewClient( 9 ) )
+    assert( #Requests == 1, "a missing profile must not be cached" )
+    Requests[ 1 ].Callbacks.OnSuccess( MissingProfile )
+    assert( #Commands == Kicks, "a missing profile is only kicked if the option is on" )
+end
+
+Reset()
+local LateAdmin = NewClient( 10 )
+Plugin:ClientConnect( LateAdmin )
+LateAdmin.Immune = true
+Requests[ 1 ].Callbacks.OnSuccess( Page( 1 ) )
+assert( #Commands == 0, "no kick if access was granted during the request" )
+
+Reset()
+local LiveChange = NewPlugin( false )
+LiveChange.Config.CheckLimitedAccounts = true
+LiveChange:ClientConnect( NewClient( 11 ) )
+assert( #Requests == 1, "the option can be turned on while the plugin runs" )
+
 Reset()
 Plugin:ClientConnect( NewClient( 5, true ) )
 Plugin:ClientConnect( NewClient( 0 ) )
@@ -124,7 +149,7 @@ assert( #Requests == 1, "loading the plugin checks players who are already here"
 
 if arg[ 1 ] then
     local File = assert( io.open( arg[ 1 ], "rb" ) )
-    print( "limited:", Plugin:GetIsLimitedAccount( File:read( "*a" ) ) )
+    print( "account type:", Plugin:GetAccountType( File:read( "*a" ) ) )
     File:close()
 end
 
