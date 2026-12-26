@@ -84,9 +84,10 @@ function Plugin:Initialise()
     self:InitialiseGlobalQueue()
     self:CreateSeedCommands()
 
-    self:CreateTimer( "RRQueueTick", self.TickInterval, -1, function()
+    -- Shine destroys a timer whose function errors.
+    self:CreateTimer( "RRQueueTick", self.TickInterval, -1, self:WrapCallback( function()
         self:OnTick()
-    end )
+    end ) )
 
     self:ProtectQueuedFromAFKKick()
 
@@ -104,7 +105,7 @@ function Plugin:ProtectQueuedFromAFKKick()
 
     self.AFKKickPatch = function( AFKPlugin, Client )
         return OldIsClientPartiallyImmune( AFKPlugin, Client )
-            or self.Enabled and self:GetQueuePosition( Client ) ~= nil
+            or self.Enabled and not Client.RRReclaimed and self:GetQueuePosition( Client ) ~= nil
     end
     AFKKick.IsClientPartiallyImmune = self.AFKKickPatch
 end
@@ -708,6 +709,28 @@ function Plugin:RemoveFromQueues( SteamID )
     return Removed
 end
 
+-- Another mod's code can error inside JoinTeam. That counts as a failed move, so it only holds up this client.
+function Plugin:ForceJoinTeam( Client, Player, TeamNumber )
+    local Gamerules = GetGamerules()
+    local Ok, Moved = pcall( Gamerules.JoinTeam, Gamerules, Player, TeamNumber, true, true )
+    if Ok then return Moved end
+
+    -- The move is retried every tick.
+    if not Client.RRMoveErrorLogged then
+        Client.RRMoveErrorLogged = true
+        self:Print( "Moving %s to team %s failed: %s", true, Client:GetUserId(), TeamNumber, tostring( Moved ) )
+    end
+
+    -- JoinTeam replaces the player early on, so the error can also come after the move. Finish it then.
+    local Current = Client:GetControllingPlayer()
+    if Current and Current:GetTeamNumber() == TeamNumber then
+        Client:SetIsSpectator( TeamNumber == kSpectatorIndex )
+        return true
+    end
+
+    return false
+end
+
 --[[
     Hands a player slot to the given client.
 
@@ -732,15 +755,9 @@ function Plugin:GrantPlayerSlot( Client )
     end
 
     if Player:GetTeamNumber() ~= kTeamReadyRoom then
-        local Ok, Moved = pcall( Gamerules.JoinTeam, Gamerules, Player, kTeamReadyRoom, true, true )
-
-        if not Ok or not Moved then
+        if not self:ForceJoinTeam( Client, Player, kTeamReadyRoom ) then
             if WasSpectator then
                 Client:SetIsSpectator( true )
-            end
-
-            if not Ok then
-                error( Moved, 0 )
             end
 
             return false
@@ -1050,13 +1067,9 @@ function Plugin:ReclaimPlayerSlot( Client, Player )
     self.ReclaimingSteamID = SteamID
 
     -- Without ShineForce, plugins that restrict spectating (norookies, hiveteamrestriction) veto every retry.
-    local Ok, Moved = pcall( Gamerules.JoinTeam, Gamerules, Player, kSpectatorIndex, true, true )
+    local Moved = self:ForceJoinTeam( Client, Player, kSpectatorIndex )
 
     self.ReclaimingSteamID = nil
-
-    if not Ok then
-        error( Moved, 0 )
-    end
 
     if not Moved then
         self:DebugPrint( "Could not move %s out of the ready room to reclaim their player slot.", SteamID )
