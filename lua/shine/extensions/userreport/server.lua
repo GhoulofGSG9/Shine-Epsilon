@@ -93,13 +93,12 @@ Plugin.AutoReactions = {
 }
 
 function Plugin:Initialise()
-    local Data = Shine.LoadJSONFile( self.ReportsFile )
-    if Data == nil then
+    self.Reports = {}
+    self.NextID = 1
+    if not self:LoadReports() then
         return false, "Unable to parse "..self.ReportsFile..", fix or remove it to enable this plugin."
     end
 
-    self.Reports = Data and Data.Reports or {}
-    self.NextID = Data and Data.NextID or #self.Reports + 1
     self:PruneOldReports()
 
     -- Everything below only lives for the current map.
@@ -113,6 +112,20 @@ function Plugin:Initialise()
     self:CreateCommands()
 
     self.Enabled = true
+
+    return true
+end
+
+-- Servers can share a config folder, so this has to run before every change to not undo changes of the others.
+-- Keeps the known reports if there is no readable file.
+function Plugin:LoadReports()
+    local Data = Shine.LoadJSONFile( self.ReportsFile )
+    if Data == nil then return false end
+
+    if Data then
+        self.Reports = Data.Reports or {}
+        self.NextID = Data.NextID or #self.Reports + 1
+    end
 
     return true
 end
@@ -137,6 +150,14 @@ function Plugin:PruneOldReports()
     if #Kept < #self.Reports then
         self.Reports = Kept
         self:SaveReports()
+    end
+end
+
+function Plugin:GetReport( ID )
+    for i = 1, #self.Reports do
+        if self.Reports[ i ].ID == ID then
+            return self.Reports[ i ], i
+        end
     end
 end
 
@@ -201,6 +222,8 @@ function Plugin:ReceiveReport( Client, Data )
     TargetReports[ ReporterID ] = Bor( PreviousMask, Mask )
     self.ReportsByTarget[ TargetID ] = TargetReports
 
+    self:LoadReports()
+
     local Report = {
         ID = self.NextID,
         Date = OSTime(),
@@ -212,8 +235,13 @@ function Plugin:ReceiveReport( Client, Data )
         Details = Data.Details
     }
     Report.SharerID = self:GetFamilySharer( TargetID, function( SharerID )
-        Report.SharerID = SharerID
-        self:SaveReports()
+        self:LoadReports()
+
+        local SavedReport = self:GetReport( Report.ID )
+        if SavedReport then
+            SavedReport.SharerID = SharerID
+            self:SaveReports()
+        end
     end )
 
     self.NextID = self.NextID + 1
@@ -225,7 +253,14 @@ function Plugin:ReceiveReport( Client, Data )
 
     self:NotifyTranslated( Client, "REPORT_SENT" )
 
-    local Admins = Shine:GetClientsWithAccess( self.ListPermission )
+    -- A reported admin must not learn who reported them.
+    local Admins = {}
+    for _, Admin in ipairs( Shine:GetClientsWithAccess( self.ListPermission ) ) do
+        if Admin ~= Target then
+            Admins[ #Admins + 1 ] = Admin
+        end
+    end
+
     if #Admins > 0 then
         self:SendTranslatedNotify( Admins, "NEW_REPORT", {
             ReporterName = Report.ReporterName,
@@ -238,7 +273,9 @@ function Plugin:ReceiveReport( Client, Data )
 end
 
 function Plugin:AutoReact( Target, TargetReports )
-    if Shine:HasAccess( Target, self.ImmunityPermission ) then return end
+    if Shine:HasAccess( Target, self.ImmunityPermission ) or Shine:HasAccess( Target, self.ListPermission ) then
+        return
+    end
 
     local TargetID = Target:GetUserId()
     local Reacted = self.Reacted[ TargetID ] or {}
@@ -288,11 +325,12 @@ function Plugin:ReceiveRequestReportPage( Client, PageRequest )
     if not Shine:GetPermission( Client, self.ListPermission ) then return end
 
     local Filter = StringUTF8Lower( PageRequest.Filter )
+    local ClientID = Client:GetUserId()
 
     local Results = {}
     for i = 1, #self.Reports do
         local Report = self.Reports[ i ]
-        if Filter == "" or MatchesFilter( Report, Filter ) then
+        if Report.TargetID ~= ClientID and ( Filter == "" or MatchesFilter( Report, Filter ) ) then
             Results[ #Results + 1 ] = Report
         end
     end
@@ -342,16 +380,17 @@ end
 
 function Plugin:CreateCommands()
     local function DeleteReport( Client, ID )
-        for i = 1, #self.Reports do
-            if self.Reports[ i ].ID == ID then
-                TableRemove( self.Reports, i )
-                self:SaveReports()
-                self:NotifyReportDataChanged()
-                return
-            end
+        self:LoadReports()
+
+        local Report, Index = self:GetReport( ID )
+        if not Report or Client and Report.TargetID == Client:GetUserId() then
+            Shine:NotifyCommandError( Client, "There is no report with ID %d.", true, ID )
+            return
         end
 
-        Shine:NotifyCommandError( Client, "There is no report with ID %d.", true, ID )
+        TableRemove( self.Reports, Index )
+        self:SaveReports()
+        self:NotifyReportDataChanged()
     end
     local DeleteCommand = self:BindCommand( self.DeleteCommand, nil, DeleteReport )
     DeleteCommand:AddParam{ Type = "number", Round = true, Min = 1, Help = "report ID" }

@@ -116,15 +116,6 @@ local function RegisterExternalAPIEndpoints()
 		end
 	} )
 
-	if not ExternalAPIHandler:GetAPI( "GeoIP" ) then
-		Shine.RegisterExternalAPI( "GeoIP", {
-			URL = "http://ip-api.com/",
-			Params = {},
-			GlobalRequestParams = {},
-			EndPoints = {}
-		} )
-	end
-
 	if not ExternalAPIHandler:GetAPI( "ENSL" ) then
 		Shine.RegisterExternalAPI( "ENSL", {
 			URL = "http://www.ensl.org/",
@@ -134,24 +125,26 @@ local function RegisterExternalAPIEndpoints()
 		} )
 	end
 
-	Shine.RegisterExternalAPIEndPoint( "GeoIP", "Lookup", {
-		Protocol = "GET",
-		URL = "json/",
-		Params = {
-			query = tostring
-		},
-		GetCacheKey = function( Params ) return tostring( Params.query ) end,
-		ResponseTransformer = function( Response )
-			if Type( Response ) ~= "table" then return nil end
-			if Response.status == "fail" then return 0 end
-			return Response
-		end
-	} )
-
 	PlayerInfoHub.ExternalEndpointsRegistered = true
 end
 
 RegisterExternalAPIEndpoints()
+
+local WarnedMissingKey
+local WarnedBadAnswer
+
+local function HasSteamKey()
+	ExternalAPIHandler = Shine.ExternalAPIHandler
+	if ExternalAPIHandler and ExternalAPIHandler:HasAPIKey( "Steam" ) then return true end
+
+	if not WarnedMissingKey then
+		WarnedMissingKey = true
+		Shine:Print( "No Steam API key is set, so plugins can not check the Steam playtime, bans and badges of players."
+			.." Get a key at https://steamcommunity.com/dev/apikey and set it as \"Steam\" under \"APIKeys\" in Shine's BaseConfig.json." )
+	end
+
+	return false
+end
 
 local function PerformExternalRequest( APIName, EndPointName, Params, OnSuccess, OnFailure )
 	ExternalAPIHandler = Shine.ExternalAPIHandler
@@ -161,9 +154,27 @@ local function PerformExternalRequest( APIName, EndPointName, Params, OnSuccess,
 	end
 
 	ExternalAPIHandler:PerformRequest( APIName, EndPointName, Params, {
-		OnSuccess = OnSuccess,
-		OnFailure = OnFailure,
-		OnTimeout = OnFailure
+		OnSuccess = function( Result, ... )
+			if Result == nil and APIName == "Steam" and not WarnedBadAnswer then
+				WarnedBadAnswer = true
+				Shine:Print( "Steam did not answer a player lookup properly. If this happens on every map,"
+					.." check the Steam API key in Shine's BaseConfig.json." )
+			end
+
+			OnSuccess( Result, ... )
+		end,
+		OnFailure = OnFailure
+	}, 2 )
+end
+
+-- ip-api.com only accepts the address as part of the path. Shine's external API helper can not do that.
+local function PerformGeoRequest( Address, OnResponse )
+	Shine.HTTPRequestWithRetry( "http://ip-api.com/json/"..Address, "GET", {
+		OnSuccess = function( Body )
+			local Data = JsonDecode( Body or "" )
+			OnResponse( Type( Data ) == "table" and Data.status ~= "fail" and Data or 0 )
+		end,
+		OnFailure = function() OnResponse( -1 ) end
 	}, 2 )
 end
 
@@ -328,9 +339,7 @@ function PlayerInfoHub:OnConnect( Client )
 
 		if not SteamEntry.PlayTime then
 			SteamEntry.PlayTime = -2
-			ExternalAPIHandler = Shine.ExternalAPIHandler
-
-			if not ExternalAPIHandler or not ExternalAPIHandler:HasAPIKey( "Steam" ) then
+			if not HasSteamKey() then
 				SteamEntry.PlayTime = -1
 				CallEvent()
 			else
@@ -338,7 +347,7 @@ function PlayerInfoHub:OnConnect( Client )
 					steamid = SteamId,
 					appid = 4920
 				}, function( PlayTime )
-					SteamEntry.PlayTime = PlayTime or 0
+					SteamEntry.PlayTime = PlayTime or -1
 					CallEvent()
 				end, function()
 					SteamEntry.PlayTime = -1
@@ -360,9 +369,7 @@ function PlayerInfoHub:OnConnect( Client )
 
 		if not SteamEntry.Bans then
 			SteamEntry.Bans = -2
-			ExternalAPIHandler = Shine.ExternalAPIHandler
-
-			if not ExternalAPIHandler or not ExternalAPIHandler:HasAPIKey( "Steam" ) then
+			if not HasSteamKey() then
 				SteamEntry.Bans = -1
 				CallEvent()
 			else
@@ -405,14 +412,9 @@ function PlayerInfoHub:OnConnect( Client )
 		if not GeoData[ SteamId ] then
 			GeoData[ SteamId ] = -2
 
-			PerformExternalRequest( "GeoIP", "Lookup", {
-				query = IPAddressToString( Server.GetClientAddress( Client ) )
-			}, function( Data )
-				GeoData[ SteamId ] = Data or 0
-				Call( "OnReceiveGeoData", Client, GeoData[ SteamId ] )
-			end, function()
-				GeoData[ SteamId ] = -1
-				Call( "OnReceiveGeoData", Client, GeoData[ SteamId ] )
+			PerformGeoRequest( IPAddressToString( Server.GetClientAddress( Client ) ), function( Data )
+				GeoData[ SteamId ] = Data
+				Call( "OnReceiveGeoData", Client, Data )
 			end )
 		elseif GeoData[ SteamId ] ~= -2 then
 			Call( "OnReceiveGeoData", Client, GeoData[ SteamId ] )
@@ -429,9 +431,7 @@ function PlayerInfoHub:OnConnect( Client )
 
 		if not SteamEntry.Badges.Normal then
 			SteamEntry.Badges.Normal = -2
-			ExternalAPIHandler = Shine.ExternalAPIHandler
-
-			if not ExternalAPIHandler or not ExternalAPIHandler:HasAPIKey( "Steam" ) then
+			if not HasSteamKey() then
 				SteamEntry.Badges.Normal = -1
 				SteamEntry.Badges.Foil = -1
 				CallEvent()
@@ -556,7 +556,7 @@ function PlayerInfoHub:GetIsRequestFinished( SteamId, Name )
 	local GeoData = self.GeoData[ SteamId ]
 
 	if not Name then
-		return (not Requests.STEAMPLAYTIME[1] or SteamData.Playtime ~= -2 ) and
+		return (not Requests.STEAMPLAYTIME[1] or SteamData.PlayTime ~= -2 ) and
 				(not Requests.STEAMBADGES[1] or SteamData.Badges.Normal ~= -2) and
 				(not Requests.STEAMBANS[1] or SteamData.Bans ~= -2) and
 				(not Requests.ENSL[1] or ENSLData.Bans ~= -2) and
@@ -567,7 +567,7 @@ function PlayerInfoHub:GetIsRequestFinished( SteamId, Name )
 
 		for _, name in IPairs( Requests.STEAMPLAYTIME ) do
 			if name == Name then
-				result = SteamData.Playtime ~= -2
+				result = SteamData.PlayTime ~= -2
 				break
 			end
 		end

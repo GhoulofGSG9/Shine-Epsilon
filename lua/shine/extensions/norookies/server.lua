@@ -125,8 +125,9 @@ function Plugin:CheckValues( Playerdata, SteamId, ComCheck )
 
 	--check if Player fits to the PlayTime
 	local Playtime = Playerdata.playTime
+	local SteamTime
 	if self.Config.UseSteamTime then
-		local SteamTime = InfoHub:GetSteamData( SteamId ).PlayTime
+		SteamTime = InfoHub:GetSteamData( SteamId ).PlayTime
 		if SteamTime and SteamTime > Playtime then
 			Playtime = SteamTime
 		end
@@ -138,6 +139,9 @@ function Plugin:CheckValues( Playerdata, SteamId, ComCheck )
 
 	local Min = ComCheck and self.Config.MinComPlaytime or self.Config.MinPlaytime
 	local Check = Playtime >= Min * 3600
+
+	-- Without an answer from Steam the player may well have enough playtime.
+	if not Check and SteamTime == -1 and not self.Config.UseHiveLevel then return end
 
 	if self.Config.Debug then
 		Print(string.format("NoRookie Debug: %s of %s = %s, Passed Check %s? %s",
