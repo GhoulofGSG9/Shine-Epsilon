@@ -18,6 +18,7 @@ Plugin.DefaultConfig =
     BanTime = 60,
     MaxDaysSinceLastSteamBan = 180,
     MinAccountAgeInDays = 0,
+    CheckLimitedAccounts = false,
 }
 Plugin.CheckConfig = true
 Plugin.CheckConfigTypes = true
@@ -31,6 +32,26 @@ function Plugin:Initialise()
 
     if self.Config.CheckENSLGatherBans or self.Config.CheckENSLMutes or self.Config.CheckENSLBans then
 	    InfoHub:Request( "VAC+", "ENSL")
+    end
+
+    if self.Config.CheckLimitedAccounts then
+        Shine.RegisterExternalAPI( "SteamCommunity", {
+            URL = "https://steamcommunity.com/",
+            Params = {},
+            EndPoints = {
+                FullAccount = {
+                    Protocol = "GET",
+                    URL = "profiles/",
+                    Params = {},
+                    GetCacheKey = function( Params ) return tostring( Params.steamid ) end
+                }
+            }
+        } )
+
+        local Clients = Shine.GetAllClients()
+        for i = 1, #Clients do
+            self:ClientConnect( Clients[ i ] )
+        end
     end
 
     return true
@@ -147,6 +168,49 @@ function Plugin:CheckConnectionAllowed( ID )
         self:Print( "Rejected %s as their Steam account is about %d days old.", true, ID, Age )
         return false, string.format( "Your Steam account has to be at least %d days old to play on this server.", MinAge )
     end
+end
+
+-- Returns nil if the profile page does not say, e.g. because Steam answered with an error page.
+function Plugin:GetIsLimitedAccount( Profile )
+    if type( Profile ) ~= "string" then return nil end
+
+    -- Players choose the text inside CDATA sections, so it must not count as the flag.
+    local Flag = string.gsub( Profile, "<!%[CDATA%[.-%]%]>", "" ):match( "<isLimitedAccount>([01])</isLimitedAccount>" )
+    return Flag and Flag == "1"
+end
+
+function Plugin:ClientConnect( Client )
+    if not self.Config.CheckLimitedAccounts or not Shine:IsValidClient( Client ) then return end
+
+    local ID = Client:GetUserId()
+    if not ID or ID <= 0 or Shine:HasAccess( Client, "sh_ignorevacbans" ) then return end
+
+    local ExternalAPIHandler = Shine.ExternalAPIHandler
+    local CacheParams = { steamid = ID }
+    if ExternalAPIHandler:GetCachedValue( "SteamCommunity", "FullAccount", CacheParams ) then return end
+
+    local function OnFailure()
+        self:Print( "Could not check if the Steam account of %s is limited, so they may play.", true, ID )
+    end
+
+    -- The Steam Web API does not report limited accounts, only the profile page does.
+    Shine.HTTPRequestWithRetry( string.format( "https://steamcommunity.com/profiles/%s?xml=1", Shine.NS2IDTo64( ID ) ), "GET", {
+        OnSuccess = function( Profile )
+            if not self.Enabled then return end
+
+            local IsLimited = self:GetIsLimitedAccount( Profile )
+            if IsLimited == nil then
+                OnFailure()
+            elseif not IsLimited then
+                -- Only full accounts are cached: a limited one can become a full one at any time.
+                ExternalAPIHandler:AddToCache( "SteamCommunity", "FullAccount", CacheParams, true )
+            elseif Shine:IsValidClient( Client ) then
+                self:Print( "Kicked %s as their Steam account is limited.", true, ID )
+                Shared.ConsoleCommand( string.format( "sh_kick %s Limited Steam accounts can not play on this server.", ID ) )
+            end
+        end,
+        OnFailure = OnFailure
+    }, 2 )
 end
 
 function Plugin:GetSteamBanType( Bans )
