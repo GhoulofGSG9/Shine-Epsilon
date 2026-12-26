@@ -665,6 +665,31 @@ Test( "errors: an idler whose move errors does not hold up other idlers", functi
     AssertTrue( Players[ 2 ]:GetIsSpectator(), "the other idler must still be reclaimed" )
 end )
 
+Test( "errors: an idler whose move errors halfway still gives up their slot", function()
+    local World = Mocks.NewWorld{ MaxPlayers = 4,
+        Config = { ReadyRoomGracePeriod = { Enabled = true, Time = 10, EnqueueOnExpiry = true } } }
+    CurrentWorld = World
+
+    local Players = FillTeams( World, 4 )
+    local First = World:AddSpectator{ Name = "First" }
+    World:PressF4( First )
+    World:PressF4( Players[ 1 ] )
+
+    local JoinTeam = World.Gamerules.JoinTeam
+    World.Gamerules.JoinTeam = function( Gamerules, Player, NewTeam, ... )
+        if Player:GetClient() == Players[ 1 ] and NewTeam == kSpectatorIndex then
+            Player.TeamNumber = NewTeam
+            error( "broken mod" )
+        end
+        return JoinTeam( Gamerules, Player, NewTeam, ... )
+    end
+    RunQueueTimer( World, 13 )
+
+    AssertTrue( Players[ 1 ]:GetIsSpectator(), "the idler must end up on a spectator slot" )
+    AssertFalse( First:GetIsSpectator(), "the waiting player must get the slot" )
+    AssertList( { Players[ 1 ].SteamID }, World:QueueIDs(), "the idler must be queued" )
+end )
+
 Test( "errors: an error in the queue tick does not stop later ticks", function()
     local World = Mocks.NewWorld{ MaxPlayers = 4 }
     CurrentWorld = World

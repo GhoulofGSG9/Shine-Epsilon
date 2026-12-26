@@ -721,6 +721,13 @@ function Plugin:ForceJoinTeam( Client, Player, TeamNumber )
         self:Print( "Moving %s to team %s failed: %s", true, Client:GetUserId(), TeamNumber, tostring( Moved ) )
     end
 
+    -- JoinTeam replaces the player early on, so the error can also come after the move. Finish it then.
+    local Current = Client:GetControllingPlayer()
+    if Current and Current:GetTeamNumber() == TeamNumber then
+        Client:SetIsSpectator( TeamNumber == kSpectatorIndex )
+        return true
+    end
+
     return false
 end
 
