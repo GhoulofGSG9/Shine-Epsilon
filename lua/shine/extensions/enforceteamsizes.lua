@@ -88,25 +88,26 @@ function Plugin:PostJoinTeam( Gamerules, _, OldTeam )
 	end
 end
 
+function Plugin:IsTeamFull( Gamerules, TeamNumber )
+	local TeamConfig = self.Config.Teams[string.format("Team%s", TeamNumber)]
+	return TeamConfig ~= nil and self:GetNumPlayers(Gamerules:GetTeam(TeamNumber)) >= TeamConfig.MaxPlayers
+end
+
 function Plugin:JoinTeam( Gamerules, Player, NewTeam, _, ShineForce )
 	if self.Config.IgnoreBots and Player:GetIsVirtual() then return end
 
-	local TeamIndex = string.format("Team%s", NewTeam)
-	if ShineForce or NewTeam == kTeamReadyRoom or not self.Config.Teams[TeamIndex] then return end
+	if ShineForce or NewTeam == kTeamReadyRoom or not self:IsTeamFull(Gamerules, NewTeam) then return end
 
-	--Check if team is above MaxPlayers
-	if self:GetNumPlayers(Gamerules:GetTeam(NewTeam)) >= self.Config.Teams[TeamIndex].MaxPlayers then
-		--Inform player
-		self:Notify(Player, self.Config.Teams[TeamIndex].TooManyMessage, NewTeam)
-		return false
-	end
+	--Inform player
+	self:Notify(Player, self.Config.Teams[string.format("Team%s", NewTeam)].TooManyMessage, NewTeam)
+	return false
 end
 
 --Restrict teams also at voterandom
 function Plugin:PreShuffleOptimiseTeams ( TeamMembers )
 	local  Gamerules = GetGamerules()
 	local team1Max = self.Config.Teams.Team1 and self.Config.Teams.Team1.MaxPlayers or 1000
-	local team2Max = self.Config.Teams.Team1 and self.Config.Teams.Team1.MaxPlayers or 1000
+	local team2Max = self.Config.Teams.Team2 and self.Config.Teams.Team2.MaxPlayers or 1000
 	local max = math.min( team1Max, team2Max )
 
 	if max == 1000 then return end
