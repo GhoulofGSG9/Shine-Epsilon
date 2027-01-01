@@ -49,6 +49,7 @@ These are all the plug-ins that are shipped with Epsilon Package. Use the name i
 ### Administration
 * [Custom Text Commands](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Custom-Text-Commands) (`customtextcommands`)
 * [Disable Vanilla Votes](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Disable-Vanilla-Votes) (`disablevanillavotes`)
+* Discord Relay (`discordrelay`): mirrors chat between the server and a Discord channel. Needs the ns2-discord-relay service, its readme explains the setup
 * [Epsilon Badges](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Epsilon-Badges) (`epsilonbadges`)
 * [Password Reset](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/PasswordReset) (`passwordreset`)
 * [User Report](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/User-Report) (`userreport`)

@@ -1,0 +1,173 @@
+--[[
+    Shine Discord relay plugin
+    Needs the relay service: ns2-discord-relay
+]]
+
+local Plugin = Shine.Plugin(...)
+
+Plugin.Version = "1.0"
+Plugin.HasConfig = true
+
+Plugin.ConfigName = "DiscordRelay.json"
+Plugin.DefaultConfig = {
+    URL = "http://127.0.0.1:8750",
+    ServerName = "",
+    Token = "",
+    SendJoinLeave = true,
+    SendMapStart = true
+}
+Plugin.CheckConfig = true
+Plugin.CheckConfigTypes = true
+
+local MAX_QUEUED_EVENTS = 50
+local MIN_RETRY_DELAY = 5
+local MAX_RETRY_DELAY = 60
+-- The relay answers a poll after 20 seconds at the latest. The engine drops requests that stay silent for 30.
+local POLL_TIMEOUT = 28
+local SEND_TIMEOUT = 10
+-- Everyone reconnects after a map change.
+local JOIN_GRACE_TIME = 60
+
+function Plugin:Initialise()
+    if self.Config.ServerName == "" or self.Config.Token == "" then
+        return false, "Please set ServerName and Token in DiscordRelay.json to the values from the relay's config."
+    end
+
+    self.Enabled = true
+    self:Start()
+
+    return true
+end
+
+function Plugin:OnFirstThink()
+    -- The game calls this after all chat filters and gags, unlike PlayerSay.
+    Shine.Hook.SetupGlobalHook("Server.AddChatToHistory", "PostAddChatToHistory", "PassivePost")
+
+    if self.Config.SendMapStart then
+        self:Send({ type = "map", text = Shared.GetMapName() })
+    end
+end
+
+function Plugin:OnResume()
+    self:Start()
+end
+
+function Plugin:Cleanup()
+    self.Run = nil
+    self.BaseClass.Cleanup(self)
+end
+
+-- Replies and timers of an older run are ignored, so a reload can't leave two poll loops behind.
+function Plugin:Start()
+    self.Run = { Queue = {}, LastID = "0", RetryDelay = MIN_RETRY_DELAY }
+    self:Poll(self.Run)
+end
+
+function Plugin:Post(Run, Path, Params, Timeout, OnSuccess, OnFailure)
+    Params.server = self.Config.ServerName
+    Params.token = self.Config.Token
+
+    local function OnReply(Body)
+        if self.Run ~= Run then return end
+
+        local Reply = Body and json.decode(Body)
+        if type(Reply) == "table" and Reply.ok then
+            if Run.Failed then
+                Shine:Print("[DiscordRelay] Connected to the relay again.")
+            end
+            Run.Failed = false
+            Run.RetryDelay = MIN_RETRY_DELAY
+            OnSuccess(Reply)
+            return
+        end
+
+        if not Run.Failed then
+            Shine:Print("[DiscordRelay] The relay at %s did not accept a request, retrying. Reply: %s", true,
+                self.Config.URL, Body and Body ~= "" and Body or "none")
+        end
+        Run.Failed = true
+        self:SimpleTimer(Run.RetryDelay, OnFailure)
+        Run.RetryDelay = math.min(Run.RetryDelay * 2, MAX_RETRY_DELAY)
+    end
+
+    Shine.TimedHTTPRequest(self.Config.URL .. Path, "POST", Params,
+        self:WrapCallback(OnReply), self:WrapCallback(function() OnReply() end), Timeout)
+end
+
+function Plugin:Poll(Run)
+    if self.Run ~= Run then return end
+
+    local function PollAgain()
+        self:Poll(Run)
+    end
+
+    self:Post(Run, "/poll", { ack = Run.LastID }, POLL_TIMEOUT, function(Reply)
+        for _, Message in ipairs(Reply.messages) do
+            Run.LastID = Message.id
+            Shine:NotifyDualColour(nil, 114, 137, 218, "(Discord) " .. Message.name .. ":",
+                181, 172, 229, Message.text)
+        end
+        PollAgain()
+    end, PollAgain)
+end
+
+function Plugin:Send(Event)
+    local Run = self.Run
+    if not Run then return end
+
+    table.insert(Run.Queue, Event)
+    if #Run.Queue > MAX_QUEUED_EVENTS then
+        table.remove(Run.Queue, 1)
+    end
+
+    self:Flush(Run)
+end
+
+-- One request at a time, as parallel ones can arrive out of order.
+function Plugin:Flush(Run)
+    if self.Run ~= Run or Run.Sending or #Run.Queue == 0 then return end
+
+    local Batch = Run.Queue
+    Run.Queue = {}
+    Run.Sending = true
+
+    self:Post(Run, "/events", { events = json.encode(Batch) }, SEND_TIMEOUT, function()
+        Run.Sending = false
+        self:Flush(Run)
+    end, function()
+        for i = 1, #Run.Queue do
+            Batch[#Batch + 1] = Run.Queue[i]
+        end
+        Run.Queue = Batch
+        Run.Sending = false
+        self:Flush(Run)
+    end)
+end
+
+function Plugin:PostAddChatToHistory(Message, PlayerName, SteamID, TeamNumber, TeamOnly)
+    -- Admin and plugin messages have no Steam ID.
+    if TeamOnly or SteamID == 0 then return end
+
+    self:Send({ type = "chat", name = PlayerName, text = Message })
+end
+
+function Plugin:SendPlayerEvent(Type, Client)
+    if not self.Config.SendJoinLeave or Client:GetIsVirtual() then return end
+
+    local Player = Client:GetControllingPlayer()
+    if not Player then return end
+
+    self:Send({ type = Type, name = Player:GetName() })
+end
+
+function Plugin:ClientConfirmConnect(Client)
+    if Shared.GetTime() < JOIN_GRACE_TIME then return end
+
+    self:SendPlayerEvent("join", Client)
+end
+
+function Plugin:ClientDisconnect(Client)
+    self:SendPlayerEvent("leave", Client)
+end
+
+return Plugin
