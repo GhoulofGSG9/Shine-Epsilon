@@ -33,30 +33,36 @@ function Plugin:NetworkUpdate( Key, _, NewValue )
 	end
 end
 
-function Plugin:OnFirstTink()
+function Plugin:OnFirstThink()
 	local SetupClassHook = Shine.Hook.SetupClassHook
 	local SetupGlobalHook = Shine.Hook.SetupGlobalHook
 
 	SetupClassHook( "TechNode", "GetResearched", "GetResearched", "ActivePre" )
 	SetupClassHook( "TechNode", "GetHasTech", "GetHasTech", "ActivePre" )
-	SetupGlobalHook( "LookupTechData", "LookupTechData", "ActivePre" )
+
+	-- Only costs go through Shine, the game calls this function all the time.
+	SetupGlobalHook( "LookupTechData", "LookupTechData", function( OldFunc, TechId, FieldName, Default )
+		if FieldName == kTechDataCostKey or FieldName == kTechDataUpgradeCost then
+			local Cost = Shine.Hook.Call( "LookupTechData", TechId, FieldName )
+			if Cost then return Cost end
+		end
+
+		return OldFunc( TechId, FieldName, Default )
+	end )
 
 	SetupClassHook( "Player", "GetGameStarted", "GetGameStarted", "ActivePre" )
-	SetupClassHook( "AlienTeamInfo", "OnUpdate", "AlienTeamInfoUpdate", "PassivePost" )
-
-	-- stuff for modular Exo mod ( guys really use the techtree )
-	if ModularExo_GetIsConfigValid then
-		local function ReplaceModularExo_GetIsConfigValid( OldFunc, ... )
-			local Hook = Shine.Hook.Call( "ModularExo_GetIsConfigValid", ... )
-			if not Hook then return OldFunc(...) end
-
-			local a, b, resourceCost, powerSupply, powerCost, exoTexturePath = OldFunc(...)
-			resourceCost = resourceCost and 0
-
-			return a, b, resourceCost, powerSupply, powerCost, exoTexturePath
-		end
-		SetupGlobalHook( "ModularExo_GetIsConfigValid", "ModularExo_GetIsConfigValid", ReplaceModularExo_GetIsConfigValid )
+	if Server then
+		SetupClassHook( "AlienTeamInfo", "OnUpdate", "AlienTeamInfoUpdate", "PassivePost" )
 	end
+
+	-- Exos are not sold at the price in the tech data.
+	SetupGlobalHook( "ModularExo_GetIsConfigValid", "ModularExo_GetIsConfigValid", function( OldFunc, ... )
+		local IsValid, Reason, Cost, Texture = OldFunc( ... )
+		if IsValid then
+			Cost = Shine.Hook.Call( "ModularExo_GetIsConfigValid" ) or Cost
+		end
+		return IsValid, Reason, Cost, Texture
+	end )
 end
 
 function Plugin:LookupTechData( techId, fieldName )
@@ -118,7 +124,7 @@ function Plugin:AlienTeamInfoUpdate( AlienTeamInfo )
 end
 
 function Plugin:ModularExo_GetIsConfigValid()
-	return GetGameInfoEntity():GetWarmUpActive()
+	if not self.dt.AllowOnosExo and GetGameInfoEntity():GetWarmUpActive() then return 999 end
 end
 
 return Plugin
