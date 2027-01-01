@@ -7,7 +7,15 @@
 local Plugin = Shine.Plugin( ... )
 Plugin.Version = "1.1"
 
-Plugin.HasConfig = false
+Plugin.HasConfig = true
+Plugin.ConfigName = "ExtendedShuffle.json"
+Plugin.DefaultConfig = {
+    -- Whether a small difference in average skill is more important than equally mixed teams. Shine treats both the
+    -- same, so one very good player on a small server can leave the averages far apart.
+    AverageSkillFirst = false
+}
+Plugin.CheckConfig = true
+Plugin.CheckConfigTypes = true
 Plugin.DependsOnPlugins = { "voterandom" }
 
 local Clamp = math.Clamp
@@ -28,12 +36,6 @@ local STDDEV_BOUND = 150
 -- Linear past 600, as infinite costs cannot be compared.
 local function GetPenalty( Excess )
     return Exp( Clamp( Excess, 0, 600 ) ) * Max( Excess - 599, 1 )
-end
-
-local function GetTeamCost( AverageDiff, StdDiff, TeamPreferenceWeight, PlayWithFriendsWeight )
-    return AverageDiff * GetPenalty( AverageDiff - AVERAGE_BOUND )
-        + StdDiff * GetPenalty( StdDiff - STDDEV_BOUND )
-        + TeamPreferenceWeight + PlayWithFriendsWeight
 end
 
 local function ExtendOptimiser( Base )
@@ -173,6 +175,13 @@ function Plugin:Extend( Shuffle )
     end
 
     Shuffle.TeamOptimiser = ExtendOptimiser( Original.TeamOptimiser )
+
+    local StdDevBound = self.Config.AverageSkillFirst and math.huge or STDDEV_BOUND
+    local function GetTeamCost( AverageDiff, StdDiff, TeamPreferenceWeight, PlayWithFriendsWeight )
+        return AverageDiff * GetPenalty( AverageDiff - AVERAGE_BOUND )
+            + StdDiff * GetPenalty( StdDiff - StdDevBound )
+            + TeamPreferenceWeight + PlayWithFriendsWeight
+    end
 
     function Shuffle:GetCostForOptimiser( Optimiser )
         local State = Optimiser.CurrentPotentialState
