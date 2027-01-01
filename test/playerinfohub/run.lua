@@ -1,12 +1,13 @@
 -- Offline tests for the player info hub and the playtime checks that use it. Run from the repo root:
---   C:\Git\ns2-engine\utils\lua\luajit.exe test\playerinfohub\run.lua [root of the plugin code]
--- Uses the request code of the upstream Shine checkout at C:\Git\Shine.
+--   luajit test/playerinfohub/run.lua
+-- Uses the request code of upstream Shine.
 
-local ROOT = ( arg[ 1 ] or "." ).."/lua/shine/"
-local SHINE = "C:/Git/Shine/"
+local Paths = dofile( "test/paths.lua" )
+local ROOT = Paths.Plugins.."/lua/shine/"
+local SHINE = Paths.Shine.."/"
 local PLAYTIME_1000H = '{"response":{"games":[{"playtime_forever":60000}]}}'
 
-json = dofile( "C:/Git/ns2/core/lua/dkjson.lua" ) or require "dkjson"
+json = Paths.LoadJSON()
 kTeamReadyRoom, kSpectatorIndex = 0, 3
 PROFILE = function() end
 IPAddressToString = function() return "203.0.113.7" end

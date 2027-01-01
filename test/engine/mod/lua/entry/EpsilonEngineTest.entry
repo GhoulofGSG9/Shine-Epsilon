@@ -1,0 +1,5 @@
+modEntry = {
+    FileHooks = "lua/EpsilonEngineTest_Capture.lua",
+    Server = "lua/EpsilonEngineTest_Server.lua",
+    Priority = 60,
+}

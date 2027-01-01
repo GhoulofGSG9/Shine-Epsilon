@@ -1,6 +1,8 @@
 -- Offline test for the limited account check in vacplus. Run it from the repo root:
---   C:\Git\ns2-engine\utils\lua\luajit.exe test\vacplus\run.lua
--- Uses the response cache of the upstream Shine checkout at C:\Git\Shine.
+--   luajit test/vacplus/run.lua
+-- Uses the response cache of upstream Shine.
+
+local Paths = dofile( "test/paths.lua" )
 
 local Requests, Commands, Clients = {}, {}, {}
 
@@ -42,14 +44,14 @@ Shine = {
     end
 }
 
-assert( loadfile( "C:/Git/Shine/lua/shine/lib/external_apis.lua" ) )()
+assert( loadfile( Paths.Shine.."/lua/shine/lib/external_apis.lua" ) )()
 
 local function NewClient( ID, Immune )
     return { Valid = true, Immune = Immune, GetUserId = function() return ID end }
 end
 
 local function NewPlugin( Enabled )
-    local Plugin = assert( loadfile( "lua/shine/extensions/vacplus.lua" ) )()
+    local Plugin = assert( loadfile( Paths.Plugins.."/lua/shine/extensions/vacplus.lua" ) )()
     Plugin.Config = Plugin.DefaultConfig
     Plugin.Config.CheckLimitedAccounts = Enabled
     Plugin:Initialise()
@@ -65,7 +67,7 @@ local function Reset()
     Requests, Commands = {}, {}
 end
 
-local Plugin = assert( loadfile( "lua/shine/extensions/vacplus.lua" ) )()
+local Plugin = assert( loadfile( Paths.Plugins.."/lua/shine/extensions/vacplus.lua" ) )()
 assert( Plugin.DefaultConfig.CheckLimitedAccounts == true, "has to be on by default" )
 assert( Plugin.DefaultConfig.CheckMissingProfiles == false, "has to be off by default" )
 

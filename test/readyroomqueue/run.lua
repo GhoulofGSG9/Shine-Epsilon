@@ -4,7 +4,7 @@
     Run from the repository root:
         RunQueueTests.bat
     or
-        C:/Git/ns2-engine/utils/lua/luajit.exe test/readyroomqueue/run.lua
+        luajit test/readyroomqueue/run.lua
 ]]
 
 local Mocks = assert( loadfile( "test/readyroomqueue/mocks.lua" ) )()

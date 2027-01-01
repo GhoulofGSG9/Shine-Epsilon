@@ -3,22 +3,23 @@
 
     The Gamerules mock is a transcription of the real server side code so the tests fail for the same
     reasons a live server would:
-      * Gamerules:GetCanJoinPlayingTeam - C:/Git/ns2/ns2/lua/Gamerules.lua:136
-      * NS2Gamerules:GetCanJoinTeamNumber - C:/Git/ns2/ns2/lua/NS2Gamerules.lua:1388
-      * NS2Gamerules:JoinTeam - C:/Git/ns2/ns2/lua/NS2Gamerules.lua:1455
-      * Player:SetIsSpectator - C:/Git/ns2/ns2/lua/Player_Server.lua:41
-      * ServerGame::SetIsSpectator - C:/Git/ns2-engine/Source/Spark_Server/ServerGame.cpp:1066
-      * Shine JoinTeam class hook - C:/Git/Shine/lua/shine/core/shared/hook.lua:1089
+      * Gamerules:GetCanJoinPlayingTeam - game lua/Gamerules.lua:136
+      * NS2Gamerules:GetCanJoinTeamNumber - game lua/NS2Gamerules.lua:1388
+      * NS2Gamerules:JoinTeam - game lua/NS2Gamerules.lua:1455
+      * Player:SetIsSpectator - game lua/Player_Server.lua:41
+      * ServerGame::SetIsSpectator - engine Spark_Server/ServerGame.cpp:1066
+      * Shine JoinTeam class hook - lua/shine/core/shared/hook.lua:1089
 ]]
 
 local Mocks = {}
 
-local SHINE_LIB = "C:/Git/Shine/lua/shine/"
+local Paths = dofile( "test/paths.lua" )
+local SHINE_LIB = Paths.Shine .. "/lua/shine/"
 -- Overridable so the suite can be pointed at an older revision of the plugin to check that these
 -- tests actually catch the bugs they are meant to cover.
-local PLUGIN_FILE = os.getenv( "RRQUEUE_PLUGIN_FILE" ) or "lua/shine/extensions/readyroomqueue/server.lua"
+local PLUGIN_FILE = os.getenv( "RRQUEUE_PLUGIN_FILE" )
+    or Paths.Plugins .. "/lua/shine/extensions/readyroomqueue/server.lua"
 local PLUGIN_DIR = PLUGIN_FILE:match( "^(.*[/\\])" ) or ""
-local NS2_JSON = "C:/Git/ns2/core/lua/dkjson.lua"
 
 Mocks.PluginDir = PLUGIN_DIR
 
@@ -50,9 +51,9 @@ local function LoadShineObjects()
     Server = Server or { GetMaxPlayers = function() return 24 end,
         GetMaxSpectators = function() return 4 end }
 
-    package.path = "C:/Git/Shine/lua/?.lua;" .. package.path
+    package.path = Paths.Shine .. "/lua/?.lua;" .. package.path
 
-    json = json or assert( loadfile( NS2_JSON ) )()
+    json = json or Paths.LoadJSON()
 
     local Files = {
         "lib/debug.lua", "lib/table.lua", "lib/math.lua", "lib/string.lua", "lib/class.lua",
@@ -71,7 +72,7 @@ local function LoadShineObjects()
     end
 
     if not Shine.Map or not Shine.Set then
-        error( "Shine.Map/Shine.Set are unavailable, is C:/Git/Shine checked out?" )
+        error( "Shine.Map/Shine.Set are unavailable, is " .. Paths.Shine .. " complete?" )
     end
 end
 
