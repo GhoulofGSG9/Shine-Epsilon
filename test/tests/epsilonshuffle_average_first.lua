@@ -2,7 +2,7 @@ return {
     behavior = "With AverageSkillFirst one very good player does not leave the average skill of small teams far apart",
     run = function( h )
         h.Engine.StockPlugins.voterandom = true
-        h:StartServer{ extendedshuffle = { AverageSkillFirst = true }, voterandom = {} }
+        h:StartServer{ epsilonshuffle = { AverageSkillFirst = true }, voterandom = {} }
         local _, Shuffle = Shine:IsExtensionEnabled( "voterandom" )
         math.randomseed( 1 )
 

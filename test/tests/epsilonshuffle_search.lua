@@ -2,12 +2,12 @@ return {
     behavior = "The shuffle finds balanced teams with few tries, and never makes them worse",
     run = function( h )
         h.Engine.StockPlugins.voterandom = true
-        h:StartServer{ extendedshuffle = {}, voterandom = {} }
+        h:StartServer{ epsilonshuffle = {}, voterandom = {} }
         local _, Shuffle = Shine:IsExtensionEnabled( "voterandom" )
         math.randomseed( 1 )
 
         -- Shine takes its own shuffle for changed here, because of the path the tests load it from.
-        local Original = Shine.Plugins.extendedshuffle.Original
+        local Original = Shine.Plugins.epsilonshuffle.Original
         local StockShuffle = Original.ShuffleTeams
         function Original.ShuffleTeams( ... )
             StockShuffle( ... )
@@ -269,7 +269,7 @@ return {
 
         h:When( "the plugin is unloaded" )
         local Optimiser, Getters = Shuffle.TeamOptimiser, Shuffle.SkillGetters
-        Shine:UnloadExtension( "extendedshuffle" )
+        Shine:UnloadExtension( "epsilonshuffle" )
         h:Then( "Shine has its own shuffle back",
             Shuffle.TeamOptimiser ~= Optimiser and Shuffle.SkillGetters ~= Getters
             and Shuffle.OptimisationParams.TakeSwapImmediately )

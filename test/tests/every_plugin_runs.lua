@@ -9,7 +9,7 @@ return {
     run = function( h )
         h:Given( "a server without plugins" )
         h:StartServer()
-        -- extendedshuffle depends on it. Shine only asks for it in the config.
+        -- epsilonshuffle depends on it. Shine only asks for it in the config.
         Shine.Config.ActiveExtensions.voterandom = true
 
         local Files, Seen = {}, {}

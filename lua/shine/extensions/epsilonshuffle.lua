@@ -1,5 +1,5 @@
 --[[
-    Shine ExtendedShuffle
+    Shine EpsilonShuffle
     Corrects how the shuffle of Shine searches for balanced teams, which also takes far less time.
     On bootcamp servers that shuffle only handles rookies, and does not even count anybody else. This plugin makes it
     handle everybody who can play there.
@@ -8,7 +8,7 @@ local Plugin = Shine.Plugin( ... )
 Plugin.Version = "1.1"
 
 Plugin.HasConfig = true
-Plugin.ConfigName = "ExtendedShuffle.json"
+Plugin.ConfigName = "EpsilonShuffle.json"
 Plugin.DefaultConfig = {
     -- Keeps the difference in average skill below about 75 where possible, even if that leaves the teams mixed
     -- differently. Without it one very good player on a small server can leave the averages far apart.
