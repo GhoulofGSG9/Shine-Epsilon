@@ -44,6 +44,7 @@ function Plugin:Initialise()
     end
 
     self.Enabled = true
+    self.JoinedClients = {}
     self:Start()
 
     return true
@@ -69,8 +70,10 @@ end
 
 -- Replies and timers of an older run are ignored, so a reload can't leave two poll loops behind.
 function Plugin:Start()
-    self.Run = { Queue = {}, LastID = "0", RetryDelay = MIN_RETRY_DELAY }
+    local Queue = self.Run and self.Run.Queue or {}
+    self.Run = { Queue = Queue, LastID = "0", RetryDelay = MIN_RETRY_DELAY }
     self:Poll(self.Run)
+    self:Flush(self.Run)
 end
 
 function Plugin:Post(Run, Path, Params, Timeout, OnSuccess, OnFailure)
@@ -112,14 +115,24 @@ function Plugin:Poll(Run)
     end
 
     self:Post(Run, "/poll", { ack = Run.LastID }, POLL_TIMEOUT, function(Reply)
-        for _, Message in ipairs(Reply.messages) do
-            Run.LastID = Message.id
+        local Messages = Reply.messages
+        if type(Messages) ~= "table" then
+            self:SimpleTimer(MAX_RETRY_DELAY, PollAgain)
+            return
+        end
+
+        if #Messages > 0 then
+            Run.LastID = Messages[#Messages].id
+        end
+        -- Before the messages are shown, so that an error there can't end the loop.
+        PollAgain()
+
+        for _, Message in ipairs(Messages) do
             self:NotifyRichText(nil, {
                 SOURCE_COLOUR, string.format("(%s) %s: ", Message.source, Message.name),
                 TEXT_COLOUR, Message.text
             }, { ParseEmoji = GetEmojiPlugin() ~= nil })
         end
-        PollAgain()
     end, PollAgain)
 end
 
@@ -187,12 +200,17 @@ function Plugin:SendPlayerEvent(Type, Client)
 end
 
 function Plugin:ClientConfirmConnect(Client)
+    -- The client sends this, so a modified one can repeat it.
+    if self.JoinedClients[Client] then return end
+    self.JoinedClients[Client] = true
+
     if Shared.GetTime() < JOIN_GRACE_TIME then return end
 
     self:SendPlayerEvent("join", Client)
 end
 
 function Plugin:ClientDisconnect(Client)
+    self.JoinedClients[Client] = nil
     self:SendPlayerEvent("leave", Client)
 end
 

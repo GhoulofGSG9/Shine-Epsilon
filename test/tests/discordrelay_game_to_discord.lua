@@ -56,13 +56,30 @@ return {
 
         h:When( "a player joins later and leaves" )
         h:Advance( 60 )
+        local Bot = h.Engine.Connect{ Virtual = true }
+        h.Engine.Receive( Bot, "Shine_ClientConfirmConnect", {} )
+        h.Engine.Disconnect( Bot )
+        Sent = TakeEvents()
+        h:Then( "nothing is sent about a bot", Sent == "nothing", "%s", Sent )
         local Client = h.Engine.Connect{ Name = "Gorge" }
+        h.Engine.Receive( Client, "Shine_ClientConfirmConnect", {} )
         h.Engine.Receive( Client, "Shine_ClientConfirmConnect", {} )
         Sent, Request = TakeEvents()
         h:Then( "the join is sent", Sent == "join:Gorge", "%s", Sent )
         Request.Reply( '{"ok":true}' )
+        Sent = TakeEvents()
+        h:Then( "only once, even if the client repeats it", Sent == "nothing", "%s", Sent )
+        h.Engine.Disconnect( Client )
+        Sent, Request = TakeEvents()
+        h:Then( "the leave is sent", Sent == "leave:Gorge", "%s", Sent )
+        Request.Reply( '{"ok":true}' )
+
+        h:When( "the admin turns joins and leaves off" )
+        Shine.Plugins.discordrelay.Config.SendJoinLeave = false
+        Client = h.Engine.Connect()
+        h.Engine.Receive( Client, "Shine_ClientConfirmConnect", {} )
         h.Engine.Disconnect( Client )
         Sent = TakeEvents()
-        h:Then( "the leave is sent", Sent == "leave:Gorge", "%s", Sent )
+        h:Then( "nothing is sent", Sent == "nothing", "%s", Sent )
     end
 }
