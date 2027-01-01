@@ -1739,14 +1739,13 @@ local function GMSBEntryRanking( e )
 
     local playerskill = e.PlayerSkill
     local playerlevel = e.PlayerLevel
-    local playertier = e.PlayerTier
 
     local viability = 1/(1 + exp( -0.5 * (players - 12)))
     local dViability = (201.714 * exp(0.5 * players))/(403.429 + exp(0.5 * players))^2
     local player = 0.5 * viability + 0.5 * dViability *  math.max(0, math.min(maxplayer, 24) - players - 1)
 
     local ping = 1 / (1 + exp( 1/40 * (e.Ping - 150)))
-    local skill = (players < 2 or playerskill == -1) and 1 or exp(- 0.1 * math.abs(e.ServerSkill - playerskill) * sqrt(players - 1) / 346.41)
+    local skill = (players < 2 or playerskill == -1) and 1 or exp(- 0.1 * sqrt((e.ServerSkill - playerskill)^2 + e.ServerSkillDeviation^2) * sqrt(players - 1) / 346.41)
 
     local perfscore = e.PerfScore * e.PerfQuality / 100
     local perf = 1/(1 + exp( - perfscore / 5 ))
@@ -1761,11 +1760,11 @@ local function GMSBEntryRanking( e )
 
     local rookieonly = joinable == 1 and 0.3 or 1
     if e.RookieOnly then
-        if playerlevel == -1 or playerlevel < kRookieLevel or playertier <= kRookieMaxSkillTier then
+        if e.CanPlayBootcamp then
             rookieonly = 1 + (1/exp(0.125*(playerlevel - kRookieOnlyLevel)))
         end
     else
-        if playerlevel == -1 or playerlevel > kRookieOnlyLevel then
+        if playerlevel == -1 or playerlevel > kRookieOnlyLevel or not e.CanPlayBootcamp then
             rookieonly = 1
         end
     end
@@ -1781,7 +1780,7 @@ local function ScoreInputs( Overrides )
         Players = 12, MaxPlayers = 24, Reserved = 2, Ping = 60, MaxPing = 150, PerfScore = 30, PerfQuality = 80,
         Mode = "ns2", Ranked = true, Passworded = false, Favorite = false, Blocked = false, Friends = false,
         RookieOnly = false, Historical = false, LastConnect = 0, Now = 10000,
-        PlayerSkill = 1500, ServerSkill = 1200, PlayerLevel = 30, PlayerTier = 5
+        PlayerSkill = 1500, ServerSkill = 1200, ServerSkillDeviation = 0, PlayerLevel = 30, CanPlayBootcamp = false
     }
     for Key, Value in pairs( Overrides or {} ) do
         Inputs[ Key ] = Value
@@ -1805,9 +1804,12 @@ Test( "seed: ScoreCandidate without seed adaptations matches GMSBEntry's ranking
         { Mode = "combat", Ranked = true },
         { Historical = true, LastConnect = 9500 },
         { Historical = true, LastConnect = 9000 },
-        { RookieOnly = true, PlayerLevel = 3, PlayerTier = 1 },
-        { RookieOnly = true, PlayerLevel = 40, PlayerTier = 6 },
+        { ServerSkillDeviation = 900 },
+        { RookieOnly = true, PlayerLevel = 3, CanPlayBootcamp = true },
+        { RookieOnly = true, PlayerLevel = 40, CanPlayBootcamp = true },
+        { RookieOnly = true, PlayerLevel = 40 },
         { PlayerLevel = 4 },
+        { PlayerLevel = 4, CanPlayBootcamp = true },
         { PlayerLevel = -1, Friends = true }
     }
 
@@ -1996,6 +1998,54 @@ Test( "seed client: candidates without a score are refreshed again, a new list s
     AssertList( {
         "3.3.3.3:27015 0 c-1", "1.1.1.1:27015 + c-1", "2.2.2.2:27015 + c-1", "3.3.3.3:27015 0 c-2"
     }, Sent, "each candidate is scored once per list and a late answer for an old list is dropped" )
+end )
+
+Test( "seed client: bootcamp candidates only get a score from players who can join a team there", function()
+    local World = Mocks.NewWorld()
+    CurrentWorld = World
+    local Plugin = NewClientPlugin()
+    Plugin.SeedURL = "https://coordinator"
+
+    local Skill, AdagradSum = -1, 0
+    local Refreshed
+    local function Refresh( Version )
+        Plugin.Sent, Refreshed = {}, {}
+        Plugin:RefreshSeedCandidates()
+        World:Respond( nil, { version = Version, groupSize = 12, maxPing = 150,
+            candidates = {}, bootcampCandidates = { { address = "1.1.1.1:27015", maxPlayers = 24 } } } )
+        return Plugin.Sent[ 1 ] and Plugin.Sent[ 1 ].Data.Score
+    end
+
+    WithClientGlobals( {
+        kRookieMaxSkillTier = 2,
+        GetPlayerSkillTier = function( PlayerSkill, IsRookie, Sum )
+            AssertEquals( false, IsRookie, "rookies are no exception" )
+            return PlayerSkill - 25 / math.sqrt( Sum ) <= 750 and 2 or 3
+        end,
+        Client = {
+            GetLocalPlayer = function()
+                return {
+                    GetPlayerSkill = function() return Skill end,
+                    GetAdagradSum = function() return AdagradSum end
+                }
+            end,
+            RefreshServer = function( Address, Callback )
+                Refreshed[ #Refreshed + 1 ] = Address
+                Callback{ ping = 50, maxPlayers = 24, numReservedSlots = 2, performanceScore = 30,
+                    performanceQuality = 80, mode = "ns2" }
+            end
+        },
+        LoadConfigFile = function() end
+    }, function()
+        AssertEquals( nil, Refresh( "c-1" ), "no score while the skill is not loaded" )
+
+        Skill, AdagradSum = 500, 1
+        AssertTrue( ( Refresh( "c-1" ) or 0 ) > 0, "the next refresh scores it, the player may play there" )
+
+        Skill = 1500
+        AssertEquals( 0, Refresh( "c-2" ), "a player who is too skilled scores 0" )
+        AssertEquals( 0, #Refreshed, "without pinging the server" )
+    end )
 end )
 
 -- --------------------------------------------------------------------------------------------------

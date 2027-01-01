@@ -2,7 +2,6 @@ local Plugin = ...
 
 local VoteMenu = Shine.VoteMenu
 
-local Abs = math.abs
 local Exp = math.exp
 local Max = math.max
 local Min = math.min
@@ -30,6 +29,7 @@ end
 
 Plugin.SeedRescoreInterval = 60
 Plugin.MaxSeedCandidates = 10
+Plugin.MaxSeedBootcampCandidates = 5
 
 --[[
     Ranks a seed candidate. The formula is GMSBEntry.lua's UpdateServerRanking
@@ -62,8 +62,9 @@ function Plugin.ScoreCandidate( In )
     local Skill, Empty, Blocked, Full, Joinable, Friend, RookieOnly = 1, 1, 1, 1, 1, 1, 1
 
     if not In.Seed then
+        local SkillDistance = Sqrt( ( In.ServerSkill - In.PlayerSkill ) ^ 2 + In.ServerSkillDeviation ^ 2 )
         Skill = ( Players < 2 or In.PlayerSkill == -1 ) and 1
-            or Exp( -0.1 * Abs( In.ServerSkill - In.PlayerSkill ) * Sqrt( Players - 1 ) / 346.41 )
+            or Exp( -0.1 * SkillDistance * Sqrt( Players - 1 ) / 346.41 )
         Empty = Players > 0 and 1 or 0.5
         Blocked = In.Blocked and 0.000001 or 1
         Full = Players >= MaxPlayer and not In.Favorite and 0.5 or 1
@@ -72,10 +73,10 @@ function Plugin.ScoreCandidate( In )
 
         RookieOnly = Joinable == 1 and 0.3 or 1
         if In.RookieOnly then
-            if In.PlayerLevel == -1 or In.PlayerLevel < kRookieLevel or In.PlayerTier <= kRookieMaxSkillTier then
+            if In.CanPlayBootcamp then
                 RookieOnly = 1 + ( 1 / Exp( 0.125 * ( In.PlayerLevel - kRookieOnlyLevel ) ) )
             end
-        elseif In.PlayerLevel == -1 or In.PlayerLevel > kRookieOnlyLevel then
+        elseif In.PlayerLevel == -1 or In.PlayerLevel > kRookieOnlyLevel or not In.CanPlayBootcamp then
             RookieOnly = 1
         end
     end
@@ -214,13 +215,12 @@ function Plugin:ScoreSeedCandidates( Data )
         self:SendNetworkMessage( "SeedScore", { Address = Address, Score = Score, Version = Version }, true )
     end
 
-    for i = 1, Min( #Data.candidates, self.MaxSeedCandidates ) do
-        local Candidate = Data.candidates[ i ]
+    local function ScoreCandidate( Candidate, CanPlay )
         local Address = type( Candidate ) == "table" and Candidate.address
 
         if type( Address ) == "string" and not Scored[ Address ] then
             -- A 0 is sent too, any score for a new candidate list replaces the old list's scores.
-            if Blocked[ Address ] then
+            if Blocked[ Address ] or not CanPlay then
                 SendScore( Address, 0 )
             else
                 Client.RefreshServer( Address, function( Info )
@@ -252,6 +252,24 @@ function Plugin:ScoreSeedCandidates( Data )
                 end )
             end
         end
+    end
+
+    for i = 1, Min( #Data.candidates, self.MaxSeedCandidates ) do
+        ScoreCandidate( Data.candidates[ i ], true )
+    end
+
+    local Bootcamps = Data.bootcampCandidates
+    if type( Bootcamps ) ~= "table" or #Bootcamps == 0 then return end
+
+    local Player = Client.GetLocalPlayer()
+    local Skill = Player and Player.GetPlayerSkill and Player:GetPlayerSkill() or -1
+    -- Until the skill has loaded, leave these servers unscored. The next refresh tries them again.
+    if Skill < 0 then return end
+
+    -- Same rule as ScoringMixin:GetCanPlayBootcamp, which only the server has.
+    local CanPlayBootcamp = GetPlayerSkillTier( Skill, false, Player:GetAdagradSum() ) <= kRookieMaxSkillTier
+    for i = 1, Min( #Bootcamps, self.MaxSeedBootcampCandidates ) do
+        ScoreCandidate( Bootcamps[ i ], CanPlayBootcamp )
     end
 end
 
