@@ -172,7 +172,7 @@ function Engine.NewEntity( Class, Fields )
     return New
 end
 
-for _, Name in ipairs{ "Vector", "Angles", "Color" } do
+for _, Name in ipairs{ "Vector", "Angles" } do
     class( Name )( Entity )
 end
 getmetatable( Vector ).__call = function( _, X, Y, Z )
@@ -182,6 +182,10 @@ Vector.__add = function( A, B ) return Vector( A.x + B.x, A.y + B.y, A.z + B.z )
 Vector.__sub = function( A, B ) return Vector( A.x - B.x, A.y - B.y, A.z - B.z ) end
 Vector.__mul = function( A, Scale ) return Vector( A.x * Scale, A.y * Scale, A.z * Scale ) end
 function Vector:GetLengthSquaredXZ() return self.x ^ 2 + self.z ^ 2 end
+
+-- Shine tells a colour from a text by its type, which is cdata.
+local ColorType = require( "ffi" ).typeof( "struct { float r, g, b, a; }" )
+function Color( R, G, B, A ) return ColorType( R, G, B, A or 1 ) end
 
 -- ---------------------------------------------------------------- events, scripts and network
 

@@ -200,6 +200,9 @@ function Engine.Connect( Options )
     return Client
 end
 
+-- The game calls this for each chat message it lets through, Shine for its own messages.
+function Server.AddChatToHistory( Message, PlayerName, SteamID, TeamNumber, TeamOnly ) end
+
 -- The game hears of it before Shine does, and takes the player off the team.
 function Engine.Disconnect( Client )
     GetGamerules():OnClientDisconnect( Client )

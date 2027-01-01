@@ -1,5 +1,6 @@
 -- What a plugin needs in its config before it starts at all.
 local CONFIGS = {
+    discordrelay = { ServerName = "one", Token = "secret" },
     ns2panel = { AuthToken = "secret" }
 }
 

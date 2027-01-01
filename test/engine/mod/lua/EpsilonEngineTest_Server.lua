@@ -68,6 +68,7 @@ local function Run()
     end
     Rules = GetGamerules()
     Shine.SaveJSONFile( { AuthToken = "engine-test" }, Shine.Config.ExtensionDir.."NS2Panel.json" )
+    Shine.SaveJSONFile( { ServerName = "one", Token = "engine-test" }, Shine.Config.ExtensionDir.."DiscordRelay.json" )
 
     local Names = assert( loadfile( "lua/EpsilonEngineTest_Plugins.lua" ) )()
     assert( #Names > 0, "run.ps1 listed no plugins" )
