@@ -9,9 +9,21 @@ Plugin.DefaultConfig =
 	CommanderBotsStartDelay = 180,
 	LoginCommanderBotAtLogout = false,
 	AllowPlayersToReplaceComBots = true,
-	BotTickRate = 10,
+	BotTickRate = 6,
 }
 Plugin.CheckConfig = true
+
+Plugin.ConfigMigrationSteps = {
+	{
+		VersionTo = "0.3",
+		Apply = function( Config )
+			-- 10 was the old default, the game itself has used 6 since 2020.
+			if Config.BotTickRate == 10 then
+				Config.BotTickRate = 6
+			end
+		end
+	}
+}
 
 function Plugin:Initialise()
 	self.Enabled = true
@@ -19,15 +31,30 @@ function Plugin:Initialise()
 	self.MaxBots = self.Config.MaxBots
 	self.CommanderBots = self.Config.CommanderBots
 
-	self.dt.AllowPlayersToReplaceComBots = self.CommanderBots and self.Config.AllowPlayersToReplaceComBots
-	self.dt.LoginCommanderBotAtLogout = self.CommanderBots and self.Config.LoginCommanderBotAtLogout
+	self.StartTime = nil
+	self.StartDelayDone = false
 
-	self.oldkPlayerBrainTickrate = kPlayerBrainTickrate
-	kPlayerBrainTickrate = self.Config.BotTickRate
+	self.BotFreeChairs = {}
+	self:MarkHumanChairs()
+
+	self:SetBotTickRate()
+
+	-- Shine only calls OnFirstThink the first time a plugin is enabled.
+	self:SetMaxBots( self.MaxBots, self.CommanderBots )
 
 	self:CreateCommands()
 
 	return true
+end
+
+-- Plugins load before PlayerBrain.lua, which sets these globals itself. OnFirstThink calls this again.
+function Plugin:SetBotTickRate()
+	if not kPlayerBrainTickrate or self.OldBrainTickrate then return end
+
+	self.OldBrainTickrate = kPlayerBrainTickrate
+	self.OldBrainTickFrametime = kPlayerBrainTickFrametime
+	kPlayerBrainTickrate = self.Config.BotTickRate
+	kPlayerBrainTickFrametime = 1 / kPlayerBrainTickrate
 end
 
 --Fix shine kicking bots
@@ -44,21 +71,105 @@ function Plugin:VerifyCommanderTable()
 end
 
 function Plugin:CheckGameStart( Gamerules )
-	local State = Gamerules:GetGameState()
+	if Gamerules:GetGameState() > kGameState.WarmUp then return end
 
-	if State > kGameState.WarmUp then return end
-
-	local NumCommanderBots = self:VerifyCommanderTable()
-	local StartDelay = self.Config.CommanderBotsStartDelay or 0
-	if StartDelay > 0 and NumCommanderBots > 0 and not self.StartTime then
-		self.StartTime = Shared.GetTime() + StartDelay
+	-- The controller removes all bots once the teams are empty, so the next players get the full delay.
+	if #gServerBots == 0 then
+		self.StartDelayDone = false
 	end
 
-	if self.StartTime and (NumCommanderBots == 0 or Shared.GetTime() >= self.StartTime) then
+	local StartDelay = self.Config.CommanderBotsStartDelay or 0
+	if self:VerifyCommanderTable() == 0 or self.StartDelayDone or StartDelay <= 0 then
 		self.StartTime = nil
+		return
+	end
+
+	self.StartTime = self.StartTime or Shared.GetTime() + StartDelay
+
+	if Shared.GetTime() >= self.StartTime then
+		self.StartTime = nil
+		self.StartDelayDone = true
 	end
 
 	return self.StartTime
+end
+
+function Plugin:SetGameState( Gamerules, State )
+	if State == kGameState.PreGame then
+		self.StartDelayDone = true
+	elseif State == kGameState.Countdown then
+		self.StartDelayDone = false
+	elseif State == kGameState.NotStarted then
+		self.BotFreeChairs = {}
+		self:UpdateCommanderFlags( Gamerules.botTeamController )
+	elseif State == kGameState.Started then
+		self:MarkHumanChairs()
+		self:UpdateCommanderFlags( Gamerules.botTeamController )
+	end
+end
+
+-- Chairs are marked when a human takes them. Leaving the team or the server skips OnCommanderLogout.
+function Plugin:MarkHumanChairs()
+	local Gamerules = GetGamerules and GetGamerules()
+	if not Gamerules or Gamerules:GetGameState() ~= kGameState.Started then return end
+	if self.Config.LoginCommanderBotAtLogout then return end
+
+	for Team = 1, 2 do
+		local Commander = Gamerules:GetTeam( Team ):GetCommander()
+		if Commander and not Commander:GetIsVirtual() then
+			self.BotFreeChairs[ Team ] = true
+		end
+	end
+end
+
+function Plugin:UpdateCommanderFlags( Controller )
+	Controller.addCommander1 = self.CommanderBots and not self.BotFreeChairs[ 1 ]
+	Controller.addCommander2 = self.CommanderBots and not self.BotFreeChairs[ 2 ]
+end
+
+-- Runs once a player sits in the chair.
+function Plugin:OnCommanderLogin( CommandStructure, Commander )
+	local Gamerules = GetGamerules()
+	if Commander:GetIsVirtual() or self.Config.LoginCommanderBotAtLogout
+	or Gamerules:GetGameState() ~= kGameState.Started then
+		return
+	end
+
+	self.BotFreeChairs[ CommandStructure:GetTeamNumber() ] = true
+	self:UpdateCommanderFlags( Gamerules.botTeamController )
+end
+
+function Plugin:OnCommanderEjected( Commander )
+	if Commander:GetIsVirtual() then
+		self.BotFreeChairs[ Commander:GetTeamNumber() ] = true
+	end
+end
+
+function Plugin:BotManagerCommanderLogin( Gamerules, CommandStructure )
+	if not self.CommanderBots or self.Config.AllowPlayersToReplaceComBots then return end
+
+	-- NS2Gamerules:OnCommanderLogin kicks the commander bot before it decides, so stop it from running.
+	if Gamerules.botTeamController:GetCommanderBot( CommandStructure:GetTeamNumber() ) then
+		return false
+	end
+end
+
+function Plugin:FillEmptyChairs( Gamerules )
+	if not self.CommanderBots or not self.Config.LoginCommanderBotAtLogout then return end
+	if Gamerules:GetGameState() >= kGameState.Team1Won then return end
+
+	Gamerules.botTeamController:EnsureRebalanceCallback()
+end
+
+function Plugin:BotManagerCommanderLogout( Gamerules )
+	self:FillEmptyChairs( Gamerules )
+end
+
+function Plugin:ClientDisconnect()
+	-- The chair is only free after the player entity is gone.
+	self:SimpleTimer( 1, function()
+		self:FillEmptyChairs( GetGamerules() )
+	end )
 end
 
 --Filter bots for voterandom
@@ -77,20 +188,29 @@ function Plugin:PreShuffleOptimiseTeams ( TeamMembers )
 end
 
 function Plugin:OnFirstThink()
+	local SetupClassHook = Shine.Hook.SetupClassHook
+	SetupClassHook( "NS2Gamerules", "OnCommanderLogin", "BotManagerCommanderLogin", "ActivePre" )
+	SetupClassHook( "NS2Gamerules", "OnCommanderLogout", "BotManagerCommanderLogout", "PassivePost" )
+
+	self:SetBotTickRate()
 	self:SetMaxBots(self.MaxBots, self.CommanderBots)
 end
 
 function Plugin:SetMaxBots(bots, com)
-	local Gamerules = GetGamerules()
+	local Gamerules = GetGamerules and GetGamerules()
 
 	if not Gamerules or not Gamerules.SetMaxBots then return end
 
-	Gamerules:SetMaxBots(bots, com)
+	-- SetMaxBots allows commander bots for both teams, so hold the update until the flags are right.
+	local Controller = Gamerules.botTeamController
+	Controller:RunLocked( Gamerules.SetMaxBots, Gamerules, bots, com )
+	self:UpdateCommanderFlags( Controller )
+	Controller:UpdateBots()
 end
 
 function Plugin:CreateCommands()
 	local function MaxBots( _, Number, SaveIntoConfig )
-		self:SetMaxBots( Number, self.Config.CommanderBots )
+		self:SetMaxBots( Number, self.CommanderBots )
 
 		self.MaxBots = Number
 
@@ -105,10 +225,9 @@ function Plugin:CreateCommands()
 	ShowNewsCommand:Help( "Sets the maximum amount of bots currently allowed at this server." )
 
 	local function ComBots( _, Enable, SaveIntoConfig )
-		self:SetMaxBots( self.MaxBots, Enable )
-
 		self.CommanderBots = Enable
-		self.dt.AllowPlayersToReplaceComBots = self.CommanderBots and self.Config.AllowPlayersToReplaceComBots
+		self.BotFreeChairs = {}
+		self:SetMaxBots( self.MaxBots, Enable )
 
 		if SaveIntoConfig then
 			self.Config.CommanderBots = Enable
@@ -122,10 +241,31 @@ function Plugin:CreateCommands()
 
 end
 
-function Plugin:Cleanup()
-	self:SetMaxBots(0, false)
+-- Same choice as NS2Gamerules:OnCreate.
+function Plugin:RestoreServerBots()
+	local Gamerules = GetGamerules and GetGamerules()
+	if not Gamerules or not Gamerules.SetMaxBots then return end
 
-	kPlayerBrainTickrate = self.oldkPlayerBrainTickrate
+	if Server.IsDedicated() and Gamerules.gameInfo:GetRookieMode() then
+		Gamerules:SetMaxBots( Server.GetConfigSetting( "rookie_only_bots" ) or 0, true )
+		return
+	end
+
+	Gamerules:SetMaxBots( Server.IsDedicated() and Server.GetConfigSetting( "filler_bots" ) or 0, false )
+
+	if self.CommanderBots then
+		Gamerules.botTeamController:RemoveCommanderBots()
+	end
+end
+
+function Plugin:Cleanup()
+	self:RestoreServerBots()
+
+	if self.OldBrainTickrate then
+		kPlayerBrainTickrate = self.OldBrainTickrate
+		kPlayerBrainTickFrametime = self.OldBrainTickFrametime
+		self.OldBrainTickrate = nil
+	end
 
 	self.BaseClass.Cleanup( self )
 	self.Enabled = false
