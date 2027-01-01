@@ -7,7 +7,7 @@ return {
 
         h:When( "someone writes in Discord" )
         h:Then( "one request waits for messages", #Requests == 1 and Requests[ 1 ].Params.ack == "0", "%d requests", #Requests )
-        table.remove( Requests ).Reply( '{"ok":true,"messages":[{"id":"1798761600000","name":"Ann","text":"100% hi"}]}' )
+        table.remove( Requests ).Reply( '{"ok":true,"messages":[{"id":"1798761600000","source":"Discord","name":"Ann","text":"100% hi"}]}' )
         local Shown = {}
         for _, Message in ipairs( h.Engine.Sent ) do
             if Message.Name == "Shine_ChatCol" then Shown[ #Shown + 1 ] = Message end

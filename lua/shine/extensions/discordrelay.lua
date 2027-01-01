@@ -104,7 +104,7 @@ function Plugin:Poll(Run)
     self:Post(Run, "/poll", { ack = Run.LastID }, POLL_TIMEOUT, function(Reply)
         for _, Message in ipairs(Reply.messages) do
             Run.LastID = Message.id
-            Shine:NotifyDualColour(nil, 114, 137, 218, "(Discord) " .. Message.name .. ":",
+            Shine:NotifyDualColour(nil, 114, 137, 218, string.format("(%s) %s:", Message.source, Message.name),
                 181, 172, 229, Message.text)
         end
         PollAgain()
