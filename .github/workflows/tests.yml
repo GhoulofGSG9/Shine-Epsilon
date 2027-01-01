@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Pinned, so that a change in Shine does not fail a pull request here.
+      - uses: actions/checkout@v7
+        with:
+          repository: Person8880/Shine
+          ref: d9dc0ad77f87b4316da8a17e9f91f97bc7cf16ef
+          path: .shine
+          persist-credentials: false
+          sparse-checkout: lua
+      - run: sudo apt-get update
+      - run: sudo apt-get install -y --no-install-recommends luajit lua-dkjson
+      - run: luajit test/run.lua
+        env:
+          SHINE: .shine

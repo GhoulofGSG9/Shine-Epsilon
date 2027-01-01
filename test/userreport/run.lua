@@ -1,8 +1,9 @@
 -- Offline tests for the user report plugin. Run from the repo root:
---   C:\Git\ns2-engine\utils\lua\luajit.exe test\userreport\run.lua [root of the plugin code]
--- Uses the UTF-8 library of the upstream Shine checkout at C:\Git\Shine.
+--   luajit test/userreport/run.lua
+-- Uses the UTF-8 library of upstream Shine.
 
-local ROOT = ( arg[ 1 ] or "." ).."/lua/shine/extensions/userreport/"
+local Paths = dofile( "test/paths.lua" )
+local ROOT = Paths.Plugins.."/lua/shine/extensions/userreport/"
 
 local Files, Clients, SharerAnswers = {}, {}, {}
 
@@ -47,7 +48,7 @@ Shine = {
     NotifyCommandError = function( _, Client ) if Client then Client.Errors = ( Client.Errors or 0 ) + 1 end end
 }
 
-if not pcall( dofile, "C:/Git/Shine/lua/shine/lib/utf8.lua" ) or not string.UTF8Sub then
+if not pcall( dofile, Paths.Shine.."/lua/shine/lib/utf8.lua" ) or not string.UTF8Sub then
     print( "the UTF-8 library did not load completely" )
 end
 

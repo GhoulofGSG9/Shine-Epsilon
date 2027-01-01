@@ -23,14 +23,14 @@ end
 
 function Plugin:EndGame( Gamerules, WinningTeam )
 	local Log = Shine.ReadFile(self.Logpath) or "Date Roundtime Winner AlienSkill MarineSkill"
-	local _, team1skill, team2skill = Gamerules.playerRanking:GetAveragePlayerSkill()
+	local PlayerRanking = Gamerules.playerRanking
 
 	local Entry = table.concat({
 		Shine.GetDate(),
 		string.DigitalTime(Shared.GetTime() - Gamerules.gameStartTime),
 		WinningTeam and Shine:GetTeamName(WinningTeam:GetTeamNumber(), true) or "Draw",
-		team2skill,
-		team1skill,
+		string.format("%.0f", PlayerRanking:GetAveragePlayerSkill(kTeam2Index)),
+		string.format("%.0f", PlayerRanking:GetAveragePlayerSkill(kTeam1Index)),
 	}, " ")
 
 	Log = table.concat({Log, Entry}, "\r\n")

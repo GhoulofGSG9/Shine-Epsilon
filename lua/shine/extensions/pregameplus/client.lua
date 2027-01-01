@@ -1,7 +1,10 @@
 --noinspection UnusedDef
 local Plugin = ...
 
+local SetupSharedHooks = Plugin.OnFirstThink
 function Plugin:OnFirstThink()
+	SetupSharedHooks( self )
+
 	local SetupGlobalHook = Shine.Hook.SetupGlobalHook
 
 	SetupGlobalHook( "PlayerUI_GetPlayerResources", "PlayerUI_GetPlayerResources", "ActivePre" )

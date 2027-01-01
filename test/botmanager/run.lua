@@ -1,9 +1,10 @@
 -- Offline tests for the botmanager plugin. Run them from the repo root:
---   C:\Git\ns2-engine\utils\lua\luajit.exe test\botmanager\run.lua
--- Uses the game's own bot controller from C:\Git\ns2 and the config code of C:\Git\Shine.
+--   luajit test/botmanager/run.lua
+-- Uses the game's own bot controller from the ns2 checkout and the config code of Shine.
 
-local PluginFolder = "lua/shine/extensions/botmanager/"
-local ControllerFile = "C:/Git/ns2/ns2/lua/bots/BotTeamController.lua"
+local Paths = dofile( "test/paths.lua" )
+local PluginFolder = Paths.Plugins.."/lua/shine/extensions/botmanager/"
+local ControllerFile = Paths.NS2.."/ns2/lua/bots/BotTeamController.lua"
 
 local Now, Callbacks, Hooks, Humans, Chairs, Gamerules, Controller, ServerConfig
 

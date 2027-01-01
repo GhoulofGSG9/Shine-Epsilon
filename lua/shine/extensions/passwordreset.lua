@@ -10,7 +10,7 @@ Plugin.HasConfig = true
 Plugin.ConfigName = "PasswordReset.json"
 Plugin.DefaultConfig =
 {
-    MinPlayer = 0,
+    MinPlayer = 1,
     ResetTime = 10,
     DefaultPassword = "",
     StartPassword = ""
