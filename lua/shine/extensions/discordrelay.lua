@@ -187,7 +187,7 @@ function Plugin:PostAddChatToHistory(Message, PlayerName, SteamID, TeamNumber, T
         Message = FullText or Message
     end
 
-    self:Send({ type = "chat", name = PlayerName, text = Message })
+    self:Send({ type = "chat", name = PlayerName, text = Message, steam_id = SteamID })
 end
 
 function Plugin:SendPlayerEvent(Type, Client)
