@@ -42,6 +42,7 @@ These are all the plug-ins that are shipped with Epsilon Package. Use the name i
 
 ### Teams and player slots
 * [Enforce Team Sizes](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Enforce-Team-Sizes) (`enforceteamsizes`)
+* Epsilon Shuffle (`epsilonshuffle`): corrects how the shuffle of Shine (`voterandom`) searches for balanced teams, so a shuffle on a full server no longer makes it stand still for a moment. Keep `voterandom` enabled. Its settings stay in use, nothing has to be copied. `sh_teamstats` tells players that the shuffle was changed. Set `AverageSkillFirst` to `true` to keep the difference in average skill below about 75 where possible, even if that leaves the teams mixed differently. This matters most on small servers with one very good player, and is not tested in real rounds yet. On bootcamp servers that shuffle also skips everybody who is not a rookie. With this plugin it handles everybody who can play there. Needs NS2 build 348
 * [Hive Team Restriction](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Hive-Team-Restriction) (`hiveteamrestriction`)
 * [NoRookies](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/NoRookies) (`norookies`)
 * [Ready Room Queue](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Ready-Room-Queue) (`readyroomqueue`)

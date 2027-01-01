@@ -9,6 +9,8 @@ return {
     run = function( h )
         h:Given( "a server without plugins" )
         h:StartServer()
+        -- epsilonshuffle depends on it. Shine only asks for it in the config.
+        Shine.Config.ActiveExtensions.voterandom = true
 
         local Files, Seen = {}, {}
         Shared.GetMatchingFileNames( "lua/shine/extensions/*.lua", true, Files )

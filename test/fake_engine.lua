@@ -73,7 +73,10 @@ function loadfile( Path )
 end
 
 -- Lower case paths, as the engine gives them. Shine's own plugins are left out: Shine loads every plugin
--- it finds, and they would need far more of the game than is here.
+-- it finds, and they would need far more of the game than is here. A test that needs one names it in
+-- Engine.StockPlugins before it starts the server.
+Engine.StockPlugins = {}
+
 local KnownFiles
 local function GetKnownFiles()
     if KnownFiles then return KnownFiles end
@@ -86,8 +89,8 @@ local function GetKnownFiles()
         local Listing = io.popen( Command )
         for Line in Listing:lines() do
             local Path = Line:gsub( "%s+$", "" ):gsub( "\\", "/" ):match( ".*/(lua/shine/.*)$" )
-            local IsStockPlugin = i > 1 and Path and Path:find( "^lua/shine/extensions/" )
-            if Path and not IsStockPlugin and not KnownFiles[ Path ] then
+            local StockPlugin = i > 1 and Path and Path:match( "^lua/shine/extensions/([%w_]+)" )
+            if Path and ( not StockPlugin or Engine.StockPlugins[ StockPlugin ] ) and not KnownFiles[ Path ] then
                 KnownFiles[ Path ] = true
                 KnownFiles[ #KnownFiles + 1 ] = Path
             end

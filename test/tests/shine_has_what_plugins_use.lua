@@ -32,6 +32,7 @@ end
 return {
     behavior = "Shine still has every function and table the plugins take from it, on the server and on the client",
     run = function( h )
+        h.Engine.StockPlugins.voterandom = true
         h:Given( "the code of the plugins and of Shine" )
         local Plugins, Upstream = ReadAll( h, h.Root ), ReadAll( h, h.ShineRoot )
         local OfShine, OfAny = {}, {}

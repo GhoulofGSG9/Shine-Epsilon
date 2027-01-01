@@ -29,7 +29,7 @@ for _, Pair in ipairs{
     "CommandStructure Entity", "CommandStation CommandStructure", "RecycleMixin Entity", "ConsumeMixin Entity",
     "ConstructMixin Entity", "ScoringMixin Entity", "TeleportMixin Entity", "PlayingTeam Entity", "MarineTeam PlayingTeam",
     "AlienTeam PlayingTeam", "AlienTeamInfo Entity", "Crag Entity", "Shift Entity", "MAC Entity", "InfantryPortal Entity",
-    "TechNode Entity", "TechPoint Entity", "GameInfo Entity", "Gamerules Entity",
+    "TechNode Entity", "TechPoint Entity", "GameInfo Entity", "Gamerules Entity", "BotTeamController Entity",
     "NS2Gamerules Gamerules"
 } do
     local Name, Base = Pair:match( "(%S+) (%S+)" )
@@ -56,6 +56,10 @@ function ConsumeMixin:OnResearchComplete( researchId ) end
 function ConsumeMixin:OnResearchCancel( researchId ) end
 function ConstructMixin:OnInitialized() end
 function ScoringMixin:SetPlayerLevel( playerLevel ) end
+function ScoringMixin:AddScore( points, res, wasKill ) end
+function ScoringMixin:AddKill() end
+function ScoringMixin:AddDeaths() end
+function ScoringMixin:AddAssistKill() end
 function TeleportMixin:GetCanTeleport() return true end
 function PlayingTeam:VoteToEjectCommander( votingPlayer, targetCommander ) end
 function PlayingTeam:GetCommander() return self.Commander end
@@ -63,6 +67,7 @@ function PlayingTeam:VoteToGiveUp( votingPlayer ) end
 function MarineTeam:AddPlayer( player ) end
 function AlienTeam:UpdateBioMassLevel() end
 function AlienTeamInfo:OnUpdate( deltaTime ) end
+function BotTeamController:UpdateBots() end
 function Crag:GetMaxSpeed() return 1 end
 function Shift:GetMaxSpeed() return 1 end
 function MAC:GetMoveSpeed() return 1 end
@@ -168,6 +173,12 @@ function Player:GetTeamNumber() return self.Team end
 function Player:GetSteamId() return self.Client.SteamID end
 function Player:GetIsVirtual() return self.Client:GetIsVirtual() end
 function Player:GetPlayerLevel() return 1 end
+function Player:GetPlayerSkill() return self.Skill or -1 end
+function Player:GetPlayerSkillOffset() return self.SkillOffset or -1 end
+function Player:GetCommanderSkill() return self.CommanderSkill or -1 end
+function Player:GetCommanderSkillOffset() return self.CommanderSkillOffset or -1 end
+function Player:SetRookie( IsRookie ) self.IsRookie = IsRookie end
+function Player:GetIsRookie() return self.IsRookie or false end
 function Player:GetTotalXP() return 0 end
 function Player:GetIsSpectator() return self.Client:GetIsSpectator() end
 function Player:SetIsSpectator( IsSpectator )
@@ -250,6 +261,7 @@ local Rules = Engine.NewObject( NS2Gamerules, { gameState = kGameState.NotStarte
     Engine.NewObject( AlienTeam, { Number = 2 } ),
     Engine.NewObject( PlayingTeam, { Number = 3 } )
 } } )
+Rules.team1, Rules.team2 = Rules.Teams[ 1 ], Rules.Teams[ 2 ]
 
 -- The map has a start for each team and two free places.
 for Number, Location in ipairs{ "Hub", "Nest", "Vault", "Cargo" } do
