@@ -10,6 +10,9 @@ local Engine = {
     MaxPlayers = 24,
     MaxSpectators = 4,
     MapName = "ns2_test",
+    -- Installed mods as { ID, Title }, and the IDs of those the server runs.
+    Mods = {},
+    ActiveMods = {},
     -- Files in config://, as text by path.
     Files = {},
     Clients = {},
@@ -273,7 +276,11 @@ Server = {
     GetPort = function() return 27015 end,
     GetTickrate = function() return 30 end,
     GetFrameRate = function() return 30 end,
-    GetNumActiveMods = function() return 0 end,
+    GetNumMods = function() return #Engine.Mods end,
+    GetModId = function( Index ) return Engine.Mods[ Index ].ID end,
+    GetModTitle = function( Index ) return Engine.Mods[ Index ].Title end,
+    GetNumActiveMods = function() return #Engine.ActiveMods end,
+    GetActiveModId = function( Index ) return Engine.ActiveMods[ Index ] end,
     GetMaxPlayers = function() return Engine.MaxPlayers end,
     GetMaxSpectators = function() return Engine.MaxSpectators end,
     GetReservedSlotLimit = function() return 0 end,
@@ -285,6 +292,14 @@ Server = {
         end
     end,
     GetNumClientsTotal = function() return #Engine.Clients end,
+    -- Bots and players in a spectator slot do not count.
+    GetNumPlayersTotal = function()
+        local Count = 0
+        for _, Client in ipairs( Engine.Clients ) do
+            if not Client:GetIsVirtual() and not Client:GetIsSpectator() then Count = Count + 1 end
+        end
+        return Count
+    end,
     GetNumSpectators = function() return Engine.NumSpectators or 0 end,
     SetPassword = function( Password ) Engine.Password = Password end,
     DisconnectClient = function( Client ) Engine.Disconnect( Client ) end,
