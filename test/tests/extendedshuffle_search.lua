@@ -194,6 +194,14 @@ return {
             if Index <= 10 then Player.totalKills, Player.totalDeaths = math.random( 0, 20 ), math.random( 1, 20 ) end
         end, Shuffle.ShuffleMode.KDR )
         h:Then( "each team has 5 of the players", Uneven == 0, "not in %d of 40", Uneven )
+
+        h:Given( "8 of the players on one team, and one in the ready room who has not killed anybody yet" )
+        h:When( "the teams are shuffled by kills and deaths" )
+        Uneven = CountUneven( function( Index, _, Player )
+            Player.Team = ( Index <= 8 or Index > 14 ) and 1 or 2
+            if Index == 10 then Player.Team, Player.totalKills, Player.totalDeaths = kTeamReadyRoom, 0, 0 end
+        end, Shuffle.ShuffleMode.KDR )
+        h:Then( "each team has 5 of the players", Uneven == 0, "not in %d of 40", Uneven )
         Shuffle.TeamPreferences = {}
 
         h:Given( "a marine with a skill of 3000 and an alien with 500" )

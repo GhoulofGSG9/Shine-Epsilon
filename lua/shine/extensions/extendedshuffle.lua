@@ -27,7 +27,8 @@ local Sqrt = math.sqrt
 
 local REPLACED = {
     "IsRookieModeEnabled", "IsPlayerEligibleForShuffle", "GetTargetsForSorting", "ConsolidateGroupTeamPreferences",
-    "TeamOptimiser", "OptimisationParams", "GetCostForOptimiser", "GetCostFromDiff", "SkillGetters", "ShuffleTeams"
+    "TeamOptimiser", "OptimisationParams", "GetCostForOptimiser", "GetCostFromDiff", "SkillGetters", "ShuffleTeams",
+    "NormaliseSkills"
 }
 
 -- The bounds of Shine.
@@ -248,6 +249,11 @@ function Plugin:Extend( Shuffle )
             return Original.SkillGetters.GetHiveSkill( Player, ... )
         end
     }, { __index = Original.SkillGetters } )
+
+    -- Shine divides by the highest score, which is 0 if nobody has scored yet.
+    function Shuffle:NormaliseSkills( ScoreTable, Highest )
+        return Original.NormaliseSkills( self, ScoreTable, Highest > 0 and Highest or 1 )
+    end
 
     -- Makes sh_teamstats tell players that the shuffle is not the one of Shine, which its author asks for.
     function Shuffle:ShuffleTeams( ... )
