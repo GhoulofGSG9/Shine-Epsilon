@@ -1,17 +1,108 @@
 --[[
     Shine ExtendedShuffle
-    On bootcamp servers the shuffle of Shine only handles rookies, and does not even count anybody else. This plugin
-    makes it handle everybody who can play there.
+    Corrects how the shuffle of Shine searches for balanced teams, which also takes far less time.
+    On bootcamp servers that shuffle only handles rookies, and does not even count anybody else. This plugin makes it
+    handle everybody who can play there.
 ]]
 local Plugin = Shine.Plugin( ... )
-Plugin.Version = "1.0"
+Plugin.Version = "1.1"
 
 Plugin.HasConfig = false
 Plugin.DependsOnPlugins = { "voterandom" }
 
+local Clamp = math.Clamp
+local Exp = math.exp
+local Max = math.max
+local setmetatable = setmetatable
+local Sqrt = math.sqrt
+
 local REPLACED = {
-    "IsRookieModeEnabled", "IsPlayerEligibleForShuffle", "GetTargetsForSorting", "ConsolidateGroupTeamPreferences"
+    "IsRookieModeEnabled", "IsPlayerEligibleForShuffle", "GetTargetsForSorting", "ConsolidateGroupTeamPreferences",
+    "TeamOptimiser", "OptimisationParams", "GetCostForOptimiser", "GetCostFromDiff", "SkillGetters", "ShuffleTeams"
 }
+
+-- The bounds of Shine.
+local AVERAGE_BOUND = 75
+local STDDEV_BOUND = 150
+
+-- Linear past 600, as infinite costs cannot be compared.
+local function GetPenalty( Excess )
+    return Exp( Clamp( Excess, 0, 600 ) ) * Max( Excess - 599, 1 )
+end
+
+local function GetTeamCost( AverageDiff, StdDiff, TeamPreferenceWeight, PlayWithFriendsWeight )
+    return AverageDiff * GetPenalty( AverageDiff - AVERAGE_BOUND )
+        + StdDiff * GetPenalty( StdDiff - STDDEV_BOUND )
+        + TeamPreferenceWeight + PlayWithFriendsWeight
+end
+
+local function ExtendOptimiser( Base )
+    local Optimiser = Shine.TypeDef( Base )
+
+    -- Shine sets this in OptimisationParams, where it has no effect as Init sets it too.
+    function Optimiser:Init( ... )
+        Base.Init( self, ... )
+        self.TakeSwapImmediately = true
+        return self
+    end
+
+    -- Shine does not count a player who joins without another one leaving.
+    function Optimiser:GetAverage( TeamNumber, TeamSkills, Losing, Gaining )
+        local Total, Count = TeamSkills[ TeamNumber ].Total, TeamSkills[ TeamNumber ].Count
+        local LosingSkill = Losing and self.RankFunc( Losing, TeamNumber )
+        local GainingSkill = Gaining and self.RankFunc( Gaining, TeamNumber )
+        if LosingSkill then
+            Total, Count = Total - LosingSkill, Count - 1
+        end
+        if GainingSkill then
+            Total, Count = Total + GainingSkill, Count + 1
+        end
+
+        return Count == 0 and 0 or Total / Count, Total
+    end
+
+    -- Shine takes players without a skill, such as bots, as 0 here, but leaves them out of the average.
+    function Optimiser:GetPlayerStats( Players, Average, TeamNumber, GainingPlayer, Index )
+        local Sum, Count, PreferenceWeight = 0, 0, 0
+        for i = 1, #Players + 1 do
+            local Player = Players[ i ]
+            if i == Index then
+                Player = GainingPlayer
+            end
+
+            if Player then
+                PreferenceWeight = PreferenceWeight + self:GetTeamPreferenceWeighting( Player, TeamNumber )
+
+                local Skill = self.RankFunc( Player, TeamNumber )
+                if Skill then
+                    Sum, Count = Sum + ( Skill - Average ) ^ 2, Count + 1
+                end
+            end
+        end
+
+        return Count == 0 and 0 or Sqrt( Sum / Count ), PreferenceWeight
+    end
+
+    function Optimiser:CommitSwap()
+        local Result = Base.CommitSwap( self )
+        for i = 1, 2 do
+            local Count = 0
+            for j = 1, #self.TeamMembers[ i ] do
+                if self.RankFunc( self.TeamMembers[ i ][ j ], i ) then
+                    Count = Count + 1
+                end
+            end
+
+            local Skills = self.TeamSkills[ i ]
+            Skills.Count = Count
+            Skills.Average = Count == 0 and 0 or Skills.Total / Count
+        end
+
+        return Result
+    end
+
+    return Optimiser
+end
 
 -- Players who are on a team already stay there.
 local function IsAllowedToPlay( Player )
@@ -79,6 +170,44 @@ function Plugin:Extend( Shuffle )
         end
 
         return Original.ConsolidateGroupTeamPreferences( self, TeamMembers, PlayerGroups, ... )
+    end
+
+    Shuffle.TeamOptimiser = ExtendOptimiser( Original.TeamOptimiser )
+
+    function Shuffle:GetCostForOptimiser( Optimiser )
+        local State = Optimiser.CurrentPotentialState
+        return GetTeamCost( State.AverageDiffBefore, State.StdDiffBefore, State.TeamPreferenceWeighting,
+            State.PlayWithFriendsWeighting )
+    end
+
+    function Shuffle:GetCostFromDiff( AverageDiff, StdDiff )
+        return GetTeamCost( AverageDiff, StdDiff, 0, 0 )
+    end
+
+    Shuffle.OptimisationParams = {
+        SwapPassesRequirements = function( Optimiser, ... )
+            local Cost = GetTeamCost( ... )
+            local CurrentCost = Optimiser.CurrentPotentialState.Cost or Shuffle:GetCostForOptimiser( Optimiser )
+            -- Rounding errors are no improvement.
+            return Cost < CurrentCost - 1e-6, Cost
+        end
+    }
+
+    -- Skill and offset are both -1 until the game has loaded them, which adds up to a valid 0 for aliens.
+    Shuffle.SkillGetters = setmetatable( {
+        GetHiveSkill = function( Player, ... )
+            if Player.GetPlayerSkill and ( Player:GetPlayerSkill() or 0 ) < 0 then return nil end
+
+            return Original.SkillGetters.GetHiveSkill( Player, ... )
+        end
+    }, { __index = Original.SkillGetters } )
+
+    -- Makes sh_teamstats tell players that the shuffle is not the one of Shine, which its author asks for.
+    function Shuffle:ShuffleTeams( ... )
+        Original.ShuffleTeams( self, ... )
+        if self.LastShuffleTeamLookup then
+            self.LastShuffleTeamLookup.IsFunctionChanged = true
+        end
     end
 end
 

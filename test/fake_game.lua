@@ -173,6 +173,8 @@ function Player:GetTeamNumber() return self.Team end
 function Player:GetSteamId() return self.Client.SteamID end
 function Player:GetIsVirtual() return self.Client:GetIsVirtual() end
 function Player:GetPlayerLevel() return 1 end
+function Player:GetPlayerSkill() return self.Skill or -1 end
+function Player:GetPlayerSkillOffset() return self.SkillOffset or -1 end
 function Player:SetRookie( IsRookie ) self.IsRookie = IsRookie end
 function Player:GetIsRookie() return self.IsRookie or false end
 function Player:GetTotalXP() return 0 end
@@ -257,6 +259,7 @@ local Rules = Engine.NewObject( NS2Gamerules, { gameState = kGameState.NotStarte
     Engine.NewObject( AlienTeam, { Number = 2 } ),
     Engine.NewObject( PlayingTeam, { Number = 3 } )
 } } )
+Rules.team1, Rules.team2 = Rules.Teams[ 1 ], Rules.Teams[ 2 ]
 
 -- The map has a start for each team and two free places.
 for Number, Location in ipairs{ "Hub", "Nest", "Vault", "Cargo" } do
