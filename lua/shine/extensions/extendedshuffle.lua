@@ -10,14 +10,15 @@ Plugin.Version = "1.1"
 Plugin.HasConfig = true
 Plugin.ConfigName = "ExtendedShuffle.json"
 Plugin.DefaultConfig = {
-    -- Whether a small difference in average skill is more important than equally mixed teams. Shine treats both the
-    -- same, so one very good player on a small server can leave the averages far apart.
+    -- Keeps the difference in average skill below about 75 where possible, even if that leaves the teams mixed
+    -- differently. Without it one very good player on a small server can leave the averages far apart.
     AverageSkillFirst = false
 }
 Plugin.CheckConfig = true
 Plugin.CheckConfigTypes = true
 Plugin.DependsOnPlugins = { "voterandom" }
 
+local Abs = math.abs
 local Clamp = math.Clamp
 local Exp = math.exp
 local Max = math.max
@@ -38,6 +39,13 @@ local function GetPenalty( Excess )
     return Exp( Clamp( Excess, 0, 600 ) ) * Max( Excess - 599, 1 )
 end
 
+-- Above any other cost. Players without a skill cost nothing, so they could all end up on the same team.
+local UNEVEN_COST = 1e280
+
+local function GetUnevenCost( Count1, Count2 )
+    return Max( Abs( Count1 - Count2 ) - 1, 0 ) * UNEVEN_COST
+end
+
 local function ExtendOptimiser( Base )
     local Optimiser = Shine.TypeDef( Base )
 
@@ -45,6 +53,7 @@ local function ExtendOptimiser( Base )
     function Optimiser:Init( ... )
         Base.Init( self, ... )
         self.TakeSwapImmediately = true
+        self.CountsAfterSwap = {}
         return self
     end
 
@@ -59,6 +68,7 @@ local function ExtendOptimiser( Base )
         if GainingSkill then
             Total, Count = Total + GainingSkill, Count + 1
         end
+        self.CountsAfterSwap[ TeamNumber ] = Count
 
         return Count == 0 and 0 or Total / Count, Total
     end
@@ -187,6 +197,7 @@ function Plugin:Extend( Shuffle )
         local State = Optimiser.CurrentPotentialState
         return GetTeamCost( State.AverageDiffBefore, State.StdDiffBefore, State.TeamPreferenceWeighting,
             State.PlayWithFriendsWeighting )
+            + GetUnevenCost( Optimiser.TeamSkills[ 1 ].Count, Optimiser.TeamSkills[ 2 ].Count )
     end
 
     function Shuffle:GetCostFromDiff( AverageDiff, StdDiff )
@@ -195,7 +206,8 @@ function Plugin:Extend( Shuffle )
 
     Shuffle.OptimisationParams = {
         SwapPassesRequirements = function( Optimiser, ... )
-            local Cost = GetTeamCost( ... )
+            local Counts = Optimiser.CountsAfterSwap
+            local Cost = GetTeamCost( ... ) + GetUnevenCost( Counts[ 1 ], Counts[ 2 ] )
             local CurrentCost = Optimiser.CurrentPotentialState.Cost or Shuffle:GetCostForOptimiser( Optimiser )
             -- Rounding errors are no improvement.
             return Cost < CurrentCost - 1e-6, Cost

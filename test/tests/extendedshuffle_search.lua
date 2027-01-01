@@ -6,6 +6,14 @@ return {
         local _, Shuffle = Shine:IsExtensionEnabled( "voterandom" )
         math.randomseed( 1 )
 
+        -- Shine takes its own shuffle for changed here, because of the path the tests load it from.
+        local Original = Shine.Plugins.extendedshuffle.Original
+        local StockShuffle = Original.ShuffleTeams
+        function Original.ShuffleTeams( ... )
+            StockShuffle( ... )
+            Shuffle.LastShuffleTeamLookup.IsFunctionChanged = false
+        end
+
         local function Connect( Skill, Team, Virtual )
             local Client = h.Engine.Connect{ Virtual = Virtual }
             Client.Player.Team, Client.Player.Skill, Client.Player.SkillOffset = Team, Skill, 0
@@ -48,7 +56,7 @@ return {
 
         -- One run of the search. The shuffle does several and takes the best, which hides most mistakes of a single one.
         local function Search( TeamMembers )
-            local function Rank( Skill ) return Skill end
+            local function Rank( Skill ) return Skill >= 0 and Skill or nil end
             local Optimiser = Shuffle.TeamOptimiser( TeamMembers, Shuffle:ComputeTeamSkills( TeamMembers, Rank ), Rank )
             table.ShallowMerge( Shuffle.OptimisationParams, Optimiser, true )
 
@@ -58,7 +66,7 @@ return {
                 return CommitSwap( self )
             end
             Optimiser:Optimise()
-            return Optimiser.CurrentPotentialState.AverageDiffBefore, Swaps
+            return Optimiser.CurrentPotentialState.AverageDiffBefore, Swaps, Optimiser.TeamSkills
         end
 
         h:Given( "small teams, half of them with one player more on one side" )
@@ -80,6 +88,29 @@ return {
         end
         h:Then( "it knows the real averages of the teams", WrongAverages == 0, "%d of 200 wrong", WrongAverages )
         h:Then( "the second search swaps nobody", SwappedAgain == 0, "%d swaps", SwappedAgain )
+
+        h:Given( "teams in which all players without a skill start on the same side" )
+        h:When( "a single search runs" )
+        local WrongCounts, UnevenTeams = 0, 0
+        for i = 1, 200 do
+            local TeamMembers = { {}, {} }
+            for j = 1, 6 do
+                TeamMembers[ 1 ][ j ] = math.floor( 4000 * math.random() ^ 3 ) + j / 100
+                TeamMembers[ 2 ][ j ] = j <= 1 + i % 5 and -j or math.floor( 4000 * math.random() ^ 3 ) + j / 100
+            end
+
+            local _, _, TeamSkills = Search( TeamMembers )
+            local Counts = { 0, 0 }
+            for Team = 1, 2 do
+                for _, Skill in ipairs( TeamMembers[ Team ] ) do
+                    if Skill >= 0 then Counts[ Team ] = Counts[ Team ] + 1 end
+                end
+            end
+            if TeamSkills[ 1 ].Count ~= Counts[ 1 ] or TeamSkills[ 2 ].Count ~= Counts[ 2 ] then WrongCounts = WrongCounts + 1 end
+            if math.abs( Counts[ 1 ] - Counts[ 2 ] ) > 1 then UnevenTeams = UnevenTeams + 1 end
+        end
+        h:Then( "it knows how many players with a skill each team has", WrongCounts == 0, "%d of 200 wrong", WrongCounts )
+        h:Then( "both teams get as many of them, or one more", UnevenTeams == 0, "%d of 200 uneven", UnevenTeams )
 
         h:Given( "a server with 36 players" )
         FillServer( 36 )
@@ -105,6 +136,23 @@ return {
         end
         table.sort( Deviations )
         h:Then( "the bot does not count as a player without any skill", Deviations[ 16 ] < 10, "%s", Deviations[ 16 ] )
+
+        h:Given( "servers with 10 players and 6 bots, which take part in the shuffle" )
+        Shuffle.Config.ApplyToBots = true
+        h:When( "the teams are shuffled" )
+        local Uneven = 0
+        for _ = 1, 40 do
+            FillServer( 10 )
+            for i = 1, 6 do Connect( nil, i % 2 + 1, true ) end
+            Shuffle:ShuffleTeams()
+
+            local Counts = { 0, 0 }
+            for _, Client in ipairs( h.Engine.Clients ) do
+                if not Client.Virtual then Counts[ Client.Player.Team ] = Counts[ Client.Player.Team ] + 1 end
+            end
+            if Counts[ 1 ] ~= 5 then Uneven = Uneven + 1 end
+        end
+        h:Then( "each team has 5 of the players", Uneven == 0, "not in %d of 40", Uneven )
 
         h:Given( "a marine with a skill of 3000 and an alien with 500" )
         FillServer( 0 )
