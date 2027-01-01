@@ -28,7 +28,7 @@ local Sqrt = math.sqrt
 local REPLACED = {
     "IsRookieModeEnabled", "IsPlayerEligibleForShuffle", "GetTargetsForSorting", "ConsolidateGroupTeamPreferences",
     "TeamOptimiser", "OptimisationParams", "GetCostForOptimiser", "GetCostFromDiff", "SkillGetters", "ShuffleTeams",
-    "NormaliseSkills"
+    "NormaliseSkills", "GetOptimalTeamForPlayer"
 }
 
 -- The bounds of Shine.
@@ -50,6 +50,11 @@ local function GetUnevenCost( Humans, Skilled1, Skilled2 )
         + Max( Abs( Skilled1 - Skilled2 ) - 1, 0 ) * UNEVEN_SKILLED_COST
 end
 
+local function IsHuman( Player )
+    local Client = Shine.GetClientForPlayer( Player )
+    return Client and not Client:GetIsVirtual()
+end
+
 local function ExtendOptimiser( Base )
     local Optimiser = Shine.TypeDef( Base )
 
@@ -63,8 +68,7 @@ local function ExtendOptimiser( Base )
         for i = 1, 2 do
             for j = 1, #self.TeamMembers[ i ] do
                 local Player = self.TeamMembers[ i ][ j ]
-                local Client = Shine.GetClientForPlayer( Player )
-                self.HumanValues[ Player ] = Client and not Client:GetIsVirtual() and 1 or 0
+                self.HumanValues[ Player ] = IsHuman( Player ) and 1 or 0
             end
         end
         self:CountHumans()
@@ -243,12 +247,35 @@ function Plugin:Extend( Shuffle )
 
     -- Skill and offset are both -1 until the game has loaded them, which adds up to a valid 0 for aliens.
     Shuffle.SkillGetters = setmetatable( {
-        GetHiveSkill = function( Player, ... )
+        GetHiveSkill = function( Player, TeamNumber, TeamSkillEnabled, CommanderSkillEnabled, ... )
             if Player.GetPlayerSkill and ( Player:GetPlayerSkill() or 0 ) < 0 then return nil end
 
-            return Original.SkillGetters.GetHiveSkill( Player, ... )
+            -- It starts at 0 and rises by at most 250 a round, so this only helps until the first win as commander.
+            local HasCommanderSkill = Player.GetCommanderSkill and ( Player:GetCommanderSkill() or 0 ) > 0
+
+            return Original.SkillGetters.GetHiveSkill( Player, TeamNumber, TeamSkillEnabled,
+                CommanderSkillEnabled and HasCommanderSkill, ... )
         end
     }, { __index = Original.SkillGetters } )
+
+    -- For players who join later. Shine takes everybody without a skill, such as bots, as 0 here.
+    function Shuffle:GetOptimalTeamForPlayer( Player, Team1Players, Team2Players, SkillGetter )
+        local Humans1 = Shine.Stream.Of( Team1Players ):Filter( IsHuman ):AsTable()
+        local Humans2 = Shine.Stream.Of( Team2Players ):Filter( IsHuman ):AsTable()
+        if #Humans1 ~= #Humans2 then
+            return #Humans1 < #Humans2 and 1 or 2
+        end
+        if SkillGetter( Player, 1 ) == nil then return nil end
+
+        local function HasSkill( TeamPlayer )
+            return SkillGetter( TeamPlayer, 1 ) ~= nil
+        end
+        local Skilled1 = Shine.Stream( Humans1 ):Filter( HasSkill ):AsTable()
+        local Skilled2 = Shine.Stream( Humans2 ):Filter( HasSkill ):AsTable()
+        if #Skilled1 == 0 or #Skilled2 == 0 then return nil end
+
+        return Original.GetOptimalTeamForPlayer( self, Player, Skilled1, Skilled2, SkillGetter )
+    end
 
     -- Shine divides by the highest score, which is 0 if nobody has scored yet.
     function Shuffle:NormaliseSkills( ScoreTable, Highest )

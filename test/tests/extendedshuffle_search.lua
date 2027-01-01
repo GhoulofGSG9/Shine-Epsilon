@@ -212,6 +212,56 @@ return {
             Shuffle.SkillGetters.GetHiveSkill )
         h:Then( "the weaker team gets the player", Team == 2, "%s", Team )
 
+        h:Given( "5 marines with a bot as commander and 6 aliens, all with the same skill" )
+        FillServer( 0 )
+        local Marines, Aliens = { Connect( nil, 1, true ).Player }, {}
+        for i = 1, 5 do Marines[ i + 1 ] = Connect( 2000, 1 ).Player end
+        for i = 1, 6 do Aliens[ i ] = Connect( 2000, 2 ).Player end
+        h:When( "players with a lower or a higher skill join" )
+        local OnAliens = 0
+        for _, Skill in ipairs{ 200, 1000, 1500, 3000 } do
+            Team = Shuffle:GetOptimalTeamForPlayer( Connect( Skill, kTeamReadyRoom ).Player,
+                table.QuickCopy( Marines ), table.QuickCopy( Aliens ), Shuffle.SkillGetters.GetHiveSkill )
+            if Team ~= 1 then OnAliens = OnAliens + 1 end
+        end
+        h:Then( "the marines get them, as they have one human less", OnAliens == 0, "%d of 4 did not", OnAliens )
+
+        h:Given( "two marines and two aliens with the same skill, which is not loaded for one marine" )
+        Marines = { Connect( 1500, 1 ).Player, Connect( nil, 1 ).Player }
+        Aliens = { Connect( 1500, 2 ).Player, Connect( 1500, 2 ).Player }
+        h:When( "a better player joins" )
+        local Joining = Connect( 2200, kTeamReadyRoom ).Player
+        Team = Shuffle:GetOptimalTeamForPlayer( Joining, table.QuickCopy( Marines ), table.QuickCopy( Aliens ),
+            Shuffle.SkillGetters.GetHiveSkill )
+        h:Then( "the marines do not count as the weaker team", Team == 2, "%s", Team )
+
+        h:When( "a player joins whose own skill is not loaded" )
+        Team = Shuffle:GetOptimalTeamForPlayer( Connect( nil, kTeamReadyRoom ).Player, { Connect( 3000, 1 ).Player },
+            { Connect( 500, 2 ).Player }, Shuffle.SkillGetters.GetHiveSkill )
+        h:Then( "no team is better", Team == nil, "%s", Team )
+
+        h:When( "no skill of the marines is loaded" )
+        Team = Shuffle:GetOptimalTeamForPlayer( Joining, { Marines[ 2 ] }, { Aliens[ 1 ] },
+            Shuffle.SkillGetters.GetHiveSkill )
+        h:Then( "no team is better", Team == nil, "%s", Team )
+
+        h:Given( "a marine commander with a field skill of 3000" )
+        local Commander = Connect( 3000, 1 ).Player
+        function Commander:isa( Name ) return Name == "Commander" end
+        Commander.CommanderSkill, Commander.CommanderSkillOffset = 0, 0
+        h:When( "this player has no commander skill yet" )
+        local Skill = Shuffle.SkillGetters.GetHiveSkill( Commander, 1, true, true )
+        h:Then( "the field skill counts", Skill == 3000, "%s", Skill )
+        h:When( "this player has a commander skill of 1200" )
+        Commander.CommanderSkill = 1200
+        Skill = Shuffle.SkillGetters.GetHiveSkill( Commander, 1, true, true )
+        h:Then( "the commander skill counts", Skill == 1200, "%s", Skill )
+        Skill = Shuffle.SkillGetters.GetHiveSkill( Commander, 1, true, false )
+        h:Then( "the field skill counts if the server does not use commander skill", Skill == 3000, "%s", Skill )
+        Commander.Team = 2
+        Skill = Shuffle.SkillGetters.GetHiveSkill( Commander, 2, true, true, { BlendAlienCommanderAndFieldSkills = true } )
+        h:Then( "an alien counts with the average of both if the server wants that", Skill == 2100, "%s", Skill )
+
         h:When( "the skill of a player is not loaded yet" )
         local Loading = h.Engine.Connect().Player
         h:Then( "it is unknown for both teams", Shuffle.SkillGetters.GetHiveSkill( Loading, 1, true, true ) == nil

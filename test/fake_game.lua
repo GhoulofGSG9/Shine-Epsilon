@@ -175,6 +175,8 @@ function Player:GetIsVirtual() return self.Client:GetIsVirtual() end
 function Player:GetPlayerLevel() return 1 end
 function Player:GetPlayerSkill() return self.Skill or -1 end
 function Player:GetPlayerSkillOffset() return self.SkillOffset or -1 end
+function Player:GetCommanderSkill() return self.CommanderSkill or -1 end
+function Player:GetCommanderSkillOffset() return self.CommanderSkillOffset or -1 end
 function Player:SetRookie( IsRookie ) self.IsRookie = IsRookie end
 function Player:GetIsRookie() return self.IsRookie or false end
 function Player:GetTotalXP() return 0 end
