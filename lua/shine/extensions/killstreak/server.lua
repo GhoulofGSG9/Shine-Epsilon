@@ -156,7 +156,8 @@ function Plugin:PostJoinTeam( _, Player )
 end
 
 function Plugin:GetStreakData( Streak )
-	local Data = self.Config.Streaks[ tostring(Streak) ]
+	-- The default config has numbers as keys, a config read from its file has strings.
+	local Data = self.Config.Streaks[ tostring(Streak) ] or self.Config.Streaks[ Streak ]
 
 	if not Data then return end
 
