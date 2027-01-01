@@ -40,10 +40,13 @@ local function GetPenalty( Excess )
 end
 
 -- Above any other cost. Players without a skill cost nothing, so they could all end up on the same team.
-local UNEVEN_COST = 1e280
+-- Humans come first, as they can be without a skill too.
+local UNEVEN_HUMANS_COST = 1e280
+local UNEVEN_SKILLED_COST = 1e275
 
-local function GetUnevenCost( Count1, Count2 )
-    return Max( Abs( Count1 - Count2 ) - 1, 0 ) * UNEVEN_COST
+local function GetUnevenCost( Humans, Skilled1, Skilled2 )
+    return Max( Abs( Humans[ 1 ] - Humans[ 2 ] ) - 1, 0 ) * UNEVEN_HUMANS_COST
+        + Max( Abs( Skilled1 - Skilled2 ) - 1, 0 ) * UNEVEN_SKILLED_COST
 end
 
 local function ExtendOptimiser( Base )
@@ -53,8 +56,28 @@ local function ExtendOptimiser( Base )
     function Optimiser:Init( ... )
         Base.Init( self, ... )
         self.TakeSwapImmediately = true
-        self.CountsAfterSwap = {}
+        self.SkilledAfterSwap, self.HumansAfterSwap = {}, {}
+
+        self.HumanValues = {}
+        for i = 1, 2 do
+            for j = 1, #self.TeamMembers[ i ] do
+                local Player = self.TeamMembers[ i ][ j ]
+                local Client = Shine.GetClientForPlayer( Player )
+                self.HumanValues[ Player ] = Client and not Client:GetIsVirtual() and 1 or 0
+            end
+        end
+        self:CountHumans()
+
         return self
+    end
+
+    function Optimiser:CountHumans()
+        self.Humans = { 0, 0 }
+        for i = 1, 2 do
+            for j = 1, #self.TeamMembers[ i ] do
+                self.Humans[ i ] = self.Humans[ i ] + self.HumanValues[ self.TeamMembers[ i ][ j ] ]
+            end
+        end
     end
 
     -- Shine does not count a player who joins without another one leaving.
@@ -68,7 +91,9 @@ local function ExtendOptimiser( Base )
         if GainingSkill then
             Total, Count = Total + GainingSkill, Count + 1
         end
-        self.CountsAfterSwap[ TeamNumber ] = Count
+        self.SkilledAfterSwap[ TeamNumber ] = Count
+        self.HumansAfterSwap[ TeamNumber ] = self.Humans[ TeamNumber ]
+            - ( Losing and self.HumanValues[ Losing ] or 0 ) + ( Gaining and self.HumanValues[ Gaining ] or 0 )
 
         return Count == 0 and 0 or Total / Count, Total
     end
@@ -109,6 +134,7 @@ local function ExtendOptimiser( Base )
             Skills.Count = Count
             Skills.Average = Count == 0 and 0 or Skills.Total / Count
         end
+        self:CountHumans()
 
         return Result
     end
@@ -197,7 +223,7 @@ function Plugin:Extend( Shuffle )
         local State = Optimiser.CurrentPotentialState
         return GetTeamCost( State.AverageDiffBefore, State.StdDiffBefore, State.TeamPreferenceWeighting,
             State.PlayWithFriendsWeighting )
-            + GetUnevenCost( Optimiser.TeamSkills[ 1 ].Count, Optimiser.TeamSkills[ 2 ].Count )
+            + GetUnevenCost( Optimiser.Humans, Optimiser.TeamSkills[ 1 ].Count, Optimiser.TeamSkills[ 2 ].Count )
     end
 
     function Shuffle:GetCostFromDiff( AverageDiff, StdDiff )
@@ -206,8 +232,8 @@ function Plugin:Extend( Shuffle )
 
     Shuffle.OptimisationParams = {
         SwapPassesRequirements = function( Optimiser, ... )
-            local Counts = Optimiser.CountsAfterSwap
-            local Cost = GetTeamCost( ... ) + GetUnevenCost( Counts[ 1 ], Counts[ 2 ] )
+            local Skilled = Optimiser.SkilledAfterSwap
+            local Cost = GetTeamCost( ... ) + GetUnevenCost( Optimiser.HumansAfterSwap, Skilled[ 1 ], Skilled[ 2 ] )
             local CurrentCost = Optimiser.CurrentPotentialState.Cost or Shuffle:GetCostForOptimiser( Optimiser )
             -- Rounding errors are no improvement.
             return Cost < CurrentCost - 1e-6, Cost
