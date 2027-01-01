@@ -42,7 +42,10 @@ return {
         h:Then( "one request is made at a time", Sent == "chat:a" and TakeEvents() == "nothing", "%s", Sent )
         h:Advance( 16 )
         Sent, Request = TakeEvents()
-        h:Then( "both messages are sent again in order", Sent == "chat:a,chat:b", "%s", Sent )
+        h:Then( "the first message is sent again", Sent == "chat:a", "%s", Sent )
+        Request.Reply( '{"ok":true}' )
+        Sent, Request = TakeEvents()
+        h:Then( "and the second one after it", Sent == "chat:b", "%s", Sent )
         Request.Reply( '{"ok":true}' )
 
         h:When( "a player and a bot join right after the map change" )

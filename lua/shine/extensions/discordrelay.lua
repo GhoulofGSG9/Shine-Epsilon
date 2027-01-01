@@ -20,6 +20,8 @@ Plugin.CheckConfig = true
 Plugin.CheckConfigTypes = true
 
 local MAX_QUEUED_EVENTS = 50
+-- Only counts answers, so nothing is dropped because the relay is down.
+local MAX_REJECTIONS = 3
 local MIN_RETRY_DELAY = 5
 local MAX_RETRY_DELAY = 60
 -- The relay answers a poll after 20 seconds at the latest. The engine drops requests that stay silent for 30.
@@ -94,7 +96,7 @@ function Plugin:Post(Run, Path, Params, Timeout, OnSuccess, OnFailure)
                 self.Config.URL, Body and Body ~= "" and Body or "none")
         end
         Run.Failed = true
-        self:SimpleTimer(Run.RetryDelay, OnFailure)
+        self:SimpleTimer(Run.RetryDelay, function() OnFailure(Body ~= nil and Body ~= "") end)
         Run.RetryDelay = math.min(Run.RetryDelay * 2, MAX_RETRY_DELAY)
     end
 
@@ -137,21 +139,28 @@ end
 function Plugin:Flush(Run)
     if self.Run ~= Run or Run.Sending or #Run.Queue == 0 then return end
 
-    local Batch = Run.Queue
+    local Batch = json.encode(Run.Queue)
+    local Rejections = 0
     Run.Queue = {}
     Run.Sending = true
 
-    self:Post(Run, "/events", { events = json.encode(Batch) }, SEND_TIMEOUT, function()
+    local function SendNext()
         Run.Sending = false
         self:Flush(Run)
-    end, function()
-        for i = 1, #Run.Queue do
-            Batch[#Batch + 1] = Run.Queue[i]
-        end
-        Run.Queue = Batch
-        Run.Sending = false
-        self:Flush(Run)
-    end)
+    end
+
+    local function Try()
+        if self.Run ~= Run then return end
+
+        self:Post(Run, "/events", { events = Batch }, SEND_TIMEOUT, SendNext, function(WasRejected)
+            Rejections = Rejections + (WasRejected and 1 or 0)
+            if Rejections < MAX_REJECTIONS then return Try() end
+
+            Shine:Print("[DiscordRelay] Dropped messages the relay does not accept.")
+            SendNext()
+        end)
+    end
+    Try()
 end
 
 function Plugin:PostAddChatToHistory(Message, PlayerName, SteamID, TeamNumber, TeamOnly)
