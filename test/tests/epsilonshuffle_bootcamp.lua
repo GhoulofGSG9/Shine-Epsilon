@@ -61,6 +61,15 @@ return {
             Shuffle:IsPlayerEligibleForShuffle( nil, Veteran.Player, Shuffle:IsRookieModeEnabled( GetGamerules() ) )
             and not Shuffle:IsPlayerEligibleForShuffle( nil, Expert.Player, Shuffle:IsRookieModeEnabled( GetGamerules() ) ) )
 
+        h:When( "the game is build 347, which only knows the skill tier" )
+        local GetCanPlayBootcamp = Player.GetCanPlayBootcamp
+        Player.GetCanPlayBootcamp = nil
+        function Player:GetSkillTier() return self.CanPlay and kRookieMaxSkillTier or kRookieMaxSkillTier + 1 end
+        Targets, TeamMembers = Shuffle:GetTargetsForSorting()
+        h:Then( "the same players are shuffled", Names( Targets ) == "RookieWaiting VeteranWaiting"
+            and Names( TeamMembers[ 1 ] ) == "RookieMarine VeteranMarine", "%s", Names( Targets ) )
+        Player.GetCanPlayBootcamp, Player.GetSkillTier = GetCanPlayBootcamp, nil
+
         h:When( "it is not a bootcamp server" )
         GetGamerules().gameInfo.rookieMode = false
         h:Then( "everybody is shuffled", #Shuffle:GetTargetsForSorting() == 4, "%d", #Shuffle:GetTargetsForSorting() )
