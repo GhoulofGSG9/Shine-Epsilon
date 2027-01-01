@@ -42,6 +42,7 @@ These are all the plug-ins that are shipped with Epsilon Package. Use the name i
 
 ### Teams and player slots
 * [Enforce Team Sizes](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Enforce-Team-Sizes) (`enforceteamsizes`)
+* Extended Shuffle (`extendedshuffle`): on bootcamp servers the shuffle of Shine (`voterandom`) skips everybody who is not a rookie. With this plugin it handles everybody who can play there. Needs NS2 build 348
 * [Hive Team Restriction](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Hive-Team-Restriction) (`hiveteamrestriction`)
 * [NoRookies](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/NoRookies) (`norookies`)
 * [Ready Room Queue](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Ready-Room-Queue) (`readyroomqueue`)
