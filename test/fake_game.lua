@@ -9,7 +9,10 @@ local Engine = ...
 
 kTeamReadyRoom, kTeam1Index, kTeam2Index, kSpectatorIndex = 0, 1, 2, 3
 kTeamInvalid, kNeutralTeamType, kMarineTeamType, kAlienTeamType = -1, 0, 1, 2
-kGameState = { NotStarted = 1, WarmUp = 2, PreGame = 3, Countdown = 4, Started = 5, Team1Won = 6, Team2Won = 7, Draw = 8 }
+kGameState = {}
+for Index, Name in ipairs{ "NotStarted", "WarmUp", "PreGame", "Countdown", "Started", "Team1Won", "Team2Won", "Draw" } do
+    kGameState[ Name ], kGameState[ Index ] = Index, Name
+end
 kRookieLevel, kRookieMaxSkillTier, kRookieOnlyLevel = 10, 1, 10
 kInfantryPortalAttachRange = 10
 kPlayerBrainTickrate = 15

@@ -5,7 +5,7 @@
 
 local Plugin = Shine.Plugin(...)
 
-Plugin.Version = "1.0"
+Plugin.Version = "1.1"
 Plugin.HasConfig = true
 
 Plugin.ConfigName = "DiscordRelay.json"
@@ -128,12 +128,64 @@ function Plugin:Poll(Run)
         PollAgain()
 
         for _, Message in ipairs(Messages) do
-            self:NotifyRichText(nil, {
-                SOURCE_COLOUR, string.format("(%s) %s: ", Message.source, Message.name),
-                TEXT_COLOUR, Message.text
-            }, { ParseEmoji = GetEmojiPlugin() ~= nil })
+            if Message.info then
+                self:SendInfo()
+            else
+                self:NotifyRichText(nil, {
+                    SOURCE_COLOUR, string.format("(%s) %s: ", Message.source, Message.name),
+                    TEXT_COLOUR, Message.text
+                }, { ParseEmoji = GetEmojiPlugin() ~= nil })
+            end
         end
     end, PollAgain)
+end
+
+local function GetModNames()
+    local Titles = {}
+    for Mod = 1, Server.GetNumMods() do
+        Titles[Server.GetModId(Mod)] = Server.GetModTitle(Mod)
+    end
+
+    local Names = {}
+    for Mod = 1, Server.GetNumActiveMods() do
+        Names[Mod] = Titles[Server.GetActiveModId(Mod)] or "?"
+    end
+    return Names
+end
+
+-- Answers a message with the info mark, which is !info in Discord. Lists go as text with one name in each line, as an empty table has no fixed JSON form.
+function Plugin:SendInfo()
+    local Gamerules = GetGamerules()
+    if not Gamerules then return end
+
+    local Teams = { [kTeamReadyRoom] = {}, [kTeam1Index] = {}, [kTeam2Index] = {}, [kSpectatorIndex] = {} }
+    local Rookies = 0
+    for _, Player in ipairs(Shine.GetAllPlayers()) do
+        local Names = Teams[Player:GetTeamNumber()]
+        if Names then
+            Names[#Names + 1] = Player:GetName()
+            Rookies = Rookies + (Player:GetIsRookie() and 1 or 0)
+        end
+    end
+
+    self:Send({
+        type = "info",
+        info = {
+            name = Server.GetName(),
+            map = Shared.GetMapName(),
+            state = kGameState[Gamerules:GetGameState()],
+            seconds = Gamerules:GetGameStarted() and math.floor(Shared.GetTime() - Gamerules.gameStartTime) or 0,
+            players = Server.GetNumPlayersTotal(),
+            slots = Server.GetMaxPlayers(),
+            rookies = Rookies,
+            version = Shared.GetBuildNumber(),
+            marines = table.concat(Teams[kTeam1Index], "\n"),
+            aliens = table.concat(Teams[kTeam2Index], "\n"),
+            ready_room = table.concat(Teams[kTeamReadyRoom], "\n"),
+            spectators = table.concat(Teams[kSpectatorIndex], "\n"),
+            mods = table.concat(GetModNames(), "\n")
+        }
+    })
 end
 
 function Plugin:Send(Event)
@@ -187,7 +239,20 @@ function Plugin:PostAddChatToHistory(Message, PlayerName, SteamID, TeamNumber, T
         Message = FullText or Message
     end
 
-    self:Send({ type = "chat", name = PlayerName, text = Message, steam_id = SteamID })
+    self:Send({ type = "chat", name = PlayerName, text = Message, steam_id = SteamID, team = TeamNumber })
+end
+
+function Plugin:EndGame(Gamerules, WinningTeam)
+    -- The game calls this outside of a round too, and ignores it then.
+    if Gamerules:GetGameState() ~= kGameState.Started then return end
+
+    self:Send({
+        type = "round",
+        team = WinningTeam and WinningTeam:GetTeamNumber() or 0,
+        text = Shared.GetMapName(),
+        players = Server.GetNumPlayersTotal(),
+        slots = Server.GetMaxPlayers()
+    })
 end
 
 function Plugin:SendPlayerEvent(Type, Client)

@@ -142,6 +142,26 @@ local function Run()
         local Without, With = CountAfterReset( 99 ), CountAfterReset( 1 )
         assert( With == Without + 1, With.." portals with the plugin, "..Without.." without" )
     end )
+
+    TestPlugin( "discordrelay", "discordrelay: the round end and the info for Discord are complete", function( Plugin, Client )
+        local Sent, Send = {}, Plugin.Send
+        Plugin.Send = function( _, Event ) Sent[ Event.type ] = Event end
+        Rules:JoinTeam( Client:GetControllingPlayer(), kTeam2Index )
+        Rules:SetGameState( kGameState.Started )
+        Plugin:SendInfo()
+        Rules:EndGame( Rules:GetTeam2() )
+        Plugin.Send = Send
+
+        local Round, Info = Sent.round, Sent.info and Sent.info.info
+        assert( Round and Round.team == kTeam2Index and Round.text == Shared.GetMapName(), "no round end for the aliens" )
+        -- The virtual player does not count.
+        assert( Round.players == 0 and Round.slots == Server.GetMaxPlayers(), "the round end has no player count" )
+        assert( Info and Info.state == "Started" and Info.seconds >= 0, "the info has no state" )
+        assert( Info.name == Server.GetName() and Info.version == Shared.GetBuildNumber(), "the info has no server" )
+        assert( Info.aliens == Client:GetControllingPlayer():GetName(), "the aliens are "..tostring( Info.aliens ) )
+        -- The test mods come from a folder, so the server runs no Workshop mod.
+        assert( Info.mods == "", "the mods are "..tostring( Info.mods ) )
+    end )
 end
 
 local Test = coroutine.create( Run )
