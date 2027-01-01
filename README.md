@@ -31,18 +31,34 @@ VACPlus, NoRookies, HiveTeamRestriction and EpsilonBadges need your own Steam AP
 For details about Shine in general please visit the [Shine Wiki](https://github.com/Person8880/Shine/wiki)
 
 ## Plug-in information
-These are all the plug-ins that are shipped with Epsilon Package:
+These are all the plug-ins that are shipped with Epsilon Package. Use the name in brackets to enable a plug-in in the `ActiveExtensions` list of Shine's BaseConfig.json.
 
-* [Hive Team Restriction](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Hive-Team-Restriction)
-* [Killstreak](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Killstreak)
-* [NoRookies](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/NoRookies)
-* [PregamePlus](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/PregamePlus)
-* [CustomSpawns](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/CustomSpawns)
-* [EpsilonBadges](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Epsilon-Badges)
-* [ExtraIps](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/ExtraIps)
-* [EnforceTeamSizes](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Enforce-Team-Sizes)
-* [PasswordReset](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/PasswordReset)
-* [VACPlus](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/VACPlus)
+### Gameplay
+* [Bot Manager](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Bot-Manager) (`botmanager`)
+* [Custom Spawns](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/CustomSpawns) (`customspawns`)
+* [Extra IPs](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/ExtraIps) (`extraips`)
+* [Killstreak](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Killstreak) (`killstreak`)
+* [PregamePlus](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/PregamePlus) (`pregameplus`)
+
+### Teams and player slots
+* [Enforce Team Sizes](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Enforce-Team-Sizes) (`enforceteamsizes`)
+* [Hive Team Restriction](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Hive-Team-Restriction) (`hiveteamrestriction`)
+* [NoRookies](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/NoRookies) (`norookies`)
+* [Ready Room Queue](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Ready-Room-Queue) (`readyroomqueue`)
+
+### Administration
+* [Custom Text Commands](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Custom-Text-Commands) (`customtextcommands`)
+* [Disable Vanilla Votes](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Disable-Vanilla-Votes) (`disablevanillavotes`)
+* [Epsilon Badges](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Epsilon-Badges) (`epsilonbadges`)
+* [Password Reset](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/PasswordReset) (`passwordreset`)
+* [User Report](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/User-Report) (`userreport`)
+* [VACPlus](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/VACPlus) (`vacplus`)
+
+### Stats and logging
+* [Auto Perf Profile](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Auto-Perf-Profile) (`autoperfprofile`)
+* [Map Stats](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Map-Stats) (`mapstats`)
+* [NS2Panel](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/NS2Panel) (`ns2panel`)
+* [Verbose Logging](https://github.com/GhoulofGSG9/Shine-Epsilon/wiki/Verbose-Logging) (`verboselogging`)
 
 ## Source Code and Issue tracker
 
