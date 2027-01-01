@@ -57,8 +57,11 @@ function Plugin:OnFirstThink()
     -- Ensure we send player skill reports after the game's vanilla code has updated skills.
     -- Hook into Badges_FetchBadges which is called after PlayerRanking fetches and sets stats.
     SetupGlobalHook("Badges_FetchBadges", "OnBadgesFetchBadges", "PassivePost")
-    -- Also hook end-of-game player ranking completion to catch cases where badges hook isn't used.
-    SetupClassHook("PlayerRanking", "EndGameStatsResults", "OnPlayerRankingEndGameStatsResults", "PassivePost")
+    -- Also report at the end of a round, to catch cases where the badges hook isn't used.
+    -- The game binds its own handler at load, so this one runs after it, when the players have their new skill.
+    Event.Hook("ProcessRoundStatsCompleted", function()
+        if self.Enabled then self:OnRoundStatsProcessed() end
+    end)
 end
 
 function Plugin:ClientConfirmConnect(Client)
@@ -224,8 +227,7 @@ function Plugin:OnBadgesFetchBadges(clientID, response)
     self:SendPlayerSkillReport(Client)
 end
 
--- Called after PlayerRanking.EndGameStatsResults; send reports for all clients
-function Plugin:OnPlayerRankingEndGameStatsResults()
+function Plugin:OnRoundStatsProcessed()
     if not self.Config.PlayerSkillReport or not self.Config.PlayerSkillReport.Enabled then return end
 
     for Client in Shine.IterateClients() do
