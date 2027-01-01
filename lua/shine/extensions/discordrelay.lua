@@ -128,14 +128,14 @@ function Plugin:Poll(Run)
         PollAgain()
 
         for _, Message in ipairs(Messages) do
-            self:NotifyRichText(nil, {
-                SOURCE_COLOUR, string.format("(%s) %s: ", Message.source, Message.name),
-                TEXT_COLOUR, Message.text
-            }, { ParseEmoji = GetEmojiPlugin() ~= nil })
-        end
-
-        if Reply.info then
-            self:SendInfo()
+            if Message.info then
+                self:SendInfo()
+            else
+                self:NotifyRichText(nil, {
+                    SOURCE_COLOUR, string.format("(%s) %s: ", Message.source, Message.name),
+                    TEXT_COLOUR, Message.text
+                }, { ParseEmoji = GetEmojiPlugin() ~= nil })
+            end
         end
     end, PollAgain)
 end
@@ -153,7 +153,7 @@ local function GetModNames()
     return Names
 end
 
--- Answers !info from Discord. Lists go as text with one name in each line, as an empty table has no fixed JSON form.
+-- Answers a message with the info mark, which is !info in Discord. Lists go as text with one name in each line, as an empty table has no fixed JSON form.
 function Plugin:SendInfo()
     local Gamerules = GetGamerules()
     if not Gamerules then return end

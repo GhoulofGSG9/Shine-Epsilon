@@ -22,16 +22,18 @@ return {
             end
         end
 
-        h:When( "the relay answers without a question from Discord" )
-        Take( "/poll" ).Reply( '{"ok":true,"messages":[],"info":false}' )
+        h:When( "somebody writes in Discord" )
+        Take( "/poll" ).Reply( '{"ok":true,"messages":[{"id":"1","source":"Discord","name":"Ann","text":"hi"}]}' )
         h:Then( "nothing is sent", Take( "/events" ) == nil )
 
         h:When( "somebody asks for info in Discord" )
-        Take( "/poll" ).Reply( '{"ok":true,"messages":[],"info":true}' )
+        local Shown = #h.Engine.Sent
+        Take( "/poll" ).Reply( '{"ok":true,"messages":[{"id":"2","source":"Discord","name":"Ann","text":"!info","info":true}]}' )
         local Request = Take( "/events" )
         local Event = Request and json.decode( Request.Params.events )[ 1 ] or {}
         local Info = Event.info or {}
         h:Then( "the info is sent", Event.type == "info", "%s", Event.type )
+        h:Then( "the question is not shown in the game", #h.Engine.Sent == Shown, "%d messages", #h.Engine.Sent - Shown )
         h:Then( "with the server and the map", Info.name == Server.GetName() and Info.map == Shared.GetMapName(), "%s %s", Info.name, Info.map )
         h:Then( "the round and its time", Info.state == "Started" and Info.seconds == 90, "%s %s", Info.state, Info.seconds )
         h:Then( "the player count", Info.players == 4 and Info.slots == h.Engine.MaxPlayers, "%s/%s", Info.players, Info.slots )
@@ -41,12 +43,12 @@ return {
         h:Then( "an empty ready room", Info.ready_room == "", "%s", Info.ready_room )
         h:Then( "the mods the server runs", Info.mods == "Shine\nEpsilon\n?", "%s", Info.mods )
         local Poll = Take( "/poll" )
-        h:Then( "and the plugin keeps asking", Poll ~= nil )
+        h:Then( "and the next request confirms the question", Poll ~= nil and Poll.Params.ack == "2" )
 
         h:When( "the round is over" )
         Rules:SetGameState( kGameState.Team1Won )
         Request.Reply( '{"ok":true}' )
-        Poll.Reply( '{"ok":true,"messages":[],"info":true}' )
+        Poll.Reply( '{"ok":true,"messages":[{"id":"3","source":"Discord","name":"Ann","text":"!info","info":true}]}' )
         Info = json.decode( Take( "/events" ).Params.events )[ 1 ].info
         h:Then( "no time is sent", Info.state == "Team1Won" and Info.seconds == 0, "%s %s", Info.state, Info.seconds )
     end
