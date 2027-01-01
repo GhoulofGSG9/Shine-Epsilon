@@ -22,6 +22,7 @@ end
 kVoteCannotStartReason = { VoteAllowedToStart = 1, DisabledByAdmin = 2 }
 gCommanderBots = {}
 Shared.RegisterNetworkMessage( "VoteCannotStart", { reason = "enum kVoteCannotStartReason" } )
+Shared.RegisterNetworkMessage( "ServerAdminPrint", { message = "string (256)" } )
 kMaxNameLength, kMaxChatLength = 20, 120
 
 for _, Pair in ipairs{
