@@ -41,6 +41,8 @@ function Plugin:Initialise()
 end
 
 function Plugin:OnFirstThink()
+	Shine.Hook.SetupClassHook("NS2Gamerules", "OnClientDisconnect", "PreClientDisconnect", "PassivePre")
+
 	if Server.DisableQuickPlay and (self.Config.Teams.Team1 or self.Config.Teams.Team2) then
 		local max = math.ceil(Server.GetMaxPlayers()/2)
 		if self.Config.Teams.Team1.MaxPlayers < max or self.Config.Teams.Team2.MaxPlayers < max then
@@ -56,11 +58,18 @@ function Plugin:Notify(Player, Message, OldTeam)
 	   Message, true, Shine:GetTeamName(OldTeam, true) )
 end
 
-function Plugin:ClientDisconnect( Client )
+-- By the time of ClientDisconnect the game has taken the player off the team.
+function Plugin:PreClientDisconnect( _, Client )
 	local Player = Client:GetControllingPlayer()
-	if not Player then return end
+	self.LeftTeam = Player and Player:GetTeamNumber()
+end
 
-	self:PostJoinTeam( GetGamerules(), Player, Player:GetTeamNumber() )
+function Plugin:ClientDisconnect( Client )
+	local LeftTeam = self.LeftTeam
+	self.LeftTeam = nil
+	if not LeftTeam or self.Config.IgnoreBots and Client:GetIsVirtual() then return end
+
+	self:PostJoinTeam( GetGamerules(), nil, LeftTeam )
 end
 
 function Plugin:GetNumPlayers(Team)
