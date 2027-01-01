@@ -13,7 +13,7 @@ return {
             if Message.Name == "Shine_ChatCol" then Shown[ #Shown + 1 ] = Message end
         end
         h:Then( "it is shown once", #Shown == 1, "%d times", #Shown )
-        h:Then( "with the name and text", Shown[ 1 ].Data.Prefix == "(Discord) Ann:" and Shown[ 1 ].Data.Message == "100% hi",
+        h:Then( "with the name and text", Shown[ 1 ].Data.Prefix == "(Discord) Ann: " and Shown[ 1 ].Data.Message == "100% hi",
             "%s %s", Shown[ 1 ].Data.Prefix, Shown[ 1 ].Data.Message )
         h:Then( "the next request confirms it", #Requests == 1 and Requests[ 1 ].Params.ack == "1798761600000" )
 

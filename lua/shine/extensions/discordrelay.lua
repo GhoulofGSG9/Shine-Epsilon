@@ -28,6 +28,14 @@ local SEND_TIMEOUT = 10
 -- Everyone reconnects after a map change.
 local JOIN_GRACE_TIME = 60
 
+local SOURCE_COLOUR = Colour(114 / 255, 137 / 255, 218 / 255)
+local TEXT_COLOUR = Colour(181 / 255, 172 / 255, 229 / 255)
+
+local function GetEmojiPlugin()
+    local Enabled, ImprovedChat = Shine:IsExtensionEnabled("improvedchat")
+    return Enabled and ImprovedChat.Config.ParseEmojiInChat and ImprovedChat or nil
+end
+
 function Plugin:Initialise()
     if self.Config.ServerName == "" or self.Config.Token == "" then
         return false, "Please set ServerName and Token in DiscordRelay.json to the values from the relay's config."
@@ -104,8 +112,10 @@ function Plugin:Poll(Run)
     self:Post(Run, "/poll", { ack = Run.LastID }, POLL_TIMEOUT, function(Reply)
         for _, Message in ipairs(Reply.messages) do
             Run.LastID = Message.id
-            Shine:NotifyDualColour(nil, 114, 137, 218, string.format("(%s) %s:", Message.source, Message.name),
-                181, 172, 229, Message.text)
+            self:NotifyRichText(nil, {
+                SOURCE_COLOUR, string.format("(%s) %s: ", Message.source, Message.name),
+                TEXT_COLOUR, Message.text
+            }, { ParseEmoji = GetEmojiPlugin() ~= nil })
         end
         PollAgain()
     end, PollAgain)
@@ -147,6 +157,13 @@ end
 function Plugin:PostAddChatToHistory(Message, PlayerName, SteamID, TeamNumber, TeamOnly)
     -- Admin and plugin messages have no Steam ID.
     if TeamOnly or SteamID == 0 then return end
+
+    local ImprovedChat = GetEmojiPlugin()
+    if ImprovedChat then
+        -- Chat holds short emoji names like :e012:, the second result has the full ones.
+        local _, FullText = ImprovedChat.ApplyEmojiFilters(Message)
+        Message = FullText or Message
+    end
 
     self:Send({ type = "chat", name = PlayerName, text = Message })
 end
