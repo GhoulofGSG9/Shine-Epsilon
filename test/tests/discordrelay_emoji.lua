@@ -19,8 +19,11 @@ return {
 
         h:When( "a player picks an emoji in the chat, which Shine sends with a short name" )
         Server.AddChatToHistory( "brr :e012: 10:30", "Skulk", 42, kTeam1Index, false )
-        local Text = json.decode( table.remove( Requests ).Params.events )[ 1 ].text
+        local Event = json.decode( table.remove( Requests ).Params.events )[ 1 ]
+        local Text = Event.text
         h:Then( "Discord gets the full name", Text == "brr :cold_face: 10:30", "%s", Text )
+
+        h:Then( "the relay gets the Steam ID for the profile picture", Event.steam_id == 42, "%s", Event.steam_id )
 
         local Drawn
         Shine.Plugins.discordrelay.NotifyRichText = function( _, Targets, _, Options )
