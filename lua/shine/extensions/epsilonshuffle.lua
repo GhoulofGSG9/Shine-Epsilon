@@ -28,7 +28,7 @@ local Sqrt = math.sqrt
 local REPLACED = {
     "IsRookieModeEnabled", "IsPlayerEligibleForShuffle", "GetTargetsForSorting", "ConsolidateGroupTeamPreferences",
     "TeamOptimiser", "OptimisationParams", "GetCostForOptimiser", "GetCostFromDiff", "SkillGetters", "ShuffleTeams",
-    "NormaliseSkills", "GetOptimalTeamForPlayer"
+    "NormaliseSkills", "GetOptimalTeamForPlayer", "GetHistoricHappinessWeightForClient"
 }
 
 -- The bounds of Shine.
@@ -280,6 +280,11 @@ function Plugin:Extend( Shuffle )
         if #Skilled1 == 0 or #Skilled2 == 0 then return nil end
 
         return Original.GetOptimalTeamForPlayer( self, Player, Skilled1, Skilled2, SkillGetter )
+    end
+
+    -- Shine asks for the server console too when it runs sh_teamstats.
+    function Shuffle:GetHistoricHappinessWeightForClient( Client )
+        return Client and Original.GetHistoricHappinessWeightForClient( self, Client ) or 1
     end
 
     -- Shine divides by the highest score, which is 0 if nobody has scored yet.
