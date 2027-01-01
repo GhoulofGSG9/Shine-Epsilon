@@ -150,7 +150,12 @@ end
 -- Players who are on a team already stay there.
 local function IsAllowedToPlay( Player )
     local Team = Player:GetTeamNumber()
-    return Team == kTeam1Index or Team == kTeam2Index or Player:GetCanPlayBootcamp()
+    if Team == kTeam1Index or Team == kTeam2Index then return true end
+
+    if Player.GetCanPlayBootcamp then return Player:GetCanPlayBootcamp() end
+
+    -- Build 347 has no such function, its check for joining a team compares the tier.
+    return Player:GetSkillTier() <= kRookieMaxSkillTier
 end
 
 function Plugin:Initialise()
